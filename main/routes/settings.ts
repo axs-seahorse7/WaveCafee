@@ -866,7 +866,7 @@ router.put(
       if (process.env.NODE_ENV !== 'test' && level !== 'off') {
         return res.status(409).json({ error: 'Product analytics and telemetry are disabled in WaveCafee.' });
       }
-      const telemetry = 'false';
+      const telemetry = level === 'off' ? 'false' : 'true';
       auditedSettings('product_analytics', () =>
         upsertSettings(getDatabase(), {
           [PRODUCT_ANALYTICS_LEVEL_SETTING]: level,
