@@ -13,9 +13,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-support-ticket-'));
+const mockElectronApp = {
+  isPackaged: false,
+  getPath: () => testDir,
+  getVersion: () => '2.9.5',
+};
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron') {
-    return { app: { isPackaged: false, getPath: () => testDir, getVersion: () => '2.9.5' } };
+    return { app: mockElectronApp };
   }
   return originalLoad.apply(this, arguments as any);
 };
@@ -57,10 +62,30 @@ async function main() {
   const { baseUrl, server } = await startServer(app);
 
   try {
-    console.log('\n0. Legacy support submissions are rejected in production builds');
+    console.log('\n0. Packaged WaveCafee builds reject the legacy support and cloud APIs');
     const outboxBeforeProduction = (
       db.prepare('SELECT COUNT(*) AS count FROM support_ticket_outbox').get() as { count: number }
     ).count;
+
+    mockElectronApp.isPackaged = true;
+    process.env.NODE_ENV = 'test';
+    const packagedTicket = await api(baseUrl, '/api/support-ticket', {
+      method: 'POST',
+      headers: owner.authHeader,
+      body: {
+        client_ticket_id: '00000000-0000-0000-0000-000000000002',
+        subject: 'Packaged guard check',
+        message: 'This must not enter the legacy FloAdmin outbox.',
+      },
+    });
+    assertEqual(packagedTicket.status, 410, 'packaged app rejects legacy support even under NODE_ENV=test');
+    const packagedCloudSettings = await api(baseUrl, '/api/settings/cloud', {
+      method: 'GET',
+      headers: owner.authHeader,
+    });
+    assertEqual(packagedCloudSettings.status, 410, 'packaged app blocks legacy cloud settings under NODE_ENV=test');
+
+    mockElectronApp.isPackaged = false;
     process.env.NODE_ENV = 'production';
     const productionTicket = await api(baseUrl, '/api/support-ticket', {
       method: 'POST',
