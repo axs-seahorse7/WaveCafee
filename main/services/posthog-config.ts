@@ -33,8 +33,8 @@ export function parsePostHogConfig(token: string, host: string): PostHogConfig |
 export type PostHogEnvironment = 'production' | 'development';
 
 /**
- * `production` for release builds, `development` with FLO_POSTHOG_DEV=1, else null (no connection).
- * Test suites run as plain Node, so they never connect even with a stubbed isPackaged.
+ * Returns a PostHog environment only to the explicitly opted-in, isolated test harness.
+ * Every normal WaveCafee runtime returns null and has no PostHog network connection.
  */
 export function postHogEnvironment(): PostHogEnvironment | null {
   // Network access is disabled in all app runtimes. The explicit test flag exists
