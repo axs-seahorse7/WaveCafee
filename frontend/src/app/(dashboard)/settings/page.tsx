@@ -60,7 +60,6 @@ import {
   QrCode,
   CheckCircle2,
   Cloud,
-  CloudOff,
   Percent,
   AlertTriangle,
   SunMoon,
@@ -461,7 +460,6 @@ export default function SettingsPage() {
   const tOnboarding = useTranslations('onboarding');
   const demoMode = useSyncExternalStore(subscribeDemoMode, isDemoMode, getServerDemoMode);
   const canViewOnboarding = canUseOnboardingForTenant(currentTenant, demoMode);
-  const { formatTime, formatDateTime } = useFormatDate();
   const isAdmin = tenantCan(currentTenant, 'settings.manage');
   const isOwner = tenantCan(currentTenant, 'cloud.account.manage');
   const canManageRefundPolicy = currentTenant?.role === 'owner' && isAdmin;
@@ -963,21 +961,14 @@ export default function SettingsPage() {
       decision_note?: string | null;
     } | null;
   } | null>(null);
-  const [cloudAccountBusy, setCloudAccountBusy] = useState(false);
   const [cloudAccountLoadFailed, setCloudAccountLoadFailed] = useState(false);
   const cloudAccountRequestGeneration = useRef(0);
-  const [refreshingDeletionStatus, setRefreshingDeletionStatus] = useState(false);
   const cloudAccountAvailable =
     !cloudAccountLoadFailed && cloudAccount?.cloud_account_available !== false;
   const cloudDeletionStatus = cloudAccount?.deletion_request?.status || '';
-  const cloudDeletionPending = cloudDeletionStatus === 'pending';
   const cloudDeletionNeedsResolution = (
     ACTIONABLE_CLOUD_DELETION_STATUSES as readonly string[]
   ).includes(cloudDeletionStatus);
-  const cloudDeletionCanCancel =
-    ['pending', 'processing'].includes(cloudDeletionStatus) &&
-    Boolean(cloudAccount?.deletion_request?.id);
-
   const fetchCloudAccount = async (signal?: AbortSignal): Promise<boolean> => {
     const tenantId = getActiveTenantId();
     if (tenantId === null) return false;
@@ -999,36 +990,7 @@ export default function SettingsPage() {
     }
   };
 
-  const updateCloudAccountPreference = async (patch: {
-    product_updates?: boolean;
-    marketing?: boolean;
-  }) => {
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    const requestGeneration = ++cloudAccountRequestGeneration.current;
-    setCloudAccountBusy(true);
-    try {
-      const { data } = await api.put('/settings/cloud/account/preferences', patch);
-      if (
-        getActiveTenantId() !== tenantId ||
-        requestGeneration !== cloudAccountRequestGeneration.current
-      ) {
-        return;
-      }
-      const next = cloudAccount ? { ...cloudAccount, ...data } : data;
-      setCloudAccount(next);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionAccount(tenantId, next, false);
-    } catch {
-      if (
-        getActiveTenantId() === tenantId &&
-        requestGeneration === cloudAccountRequestGeneration.current
-      ) {
-        toast.error(t('couldNotSavePreference'));
-      }
-    } finally {
-      setCloudAccountBusy(false);
-    }
-  };
+
 
   const fetchMasterPinStatus = useCallback(async (signal?: AbortSignal): Promise<boolean> => {
     try {
@@ -2090,25 +2052,7 @@ export default function SettingsPage() {
     }
   };
 
-  const refreshDeletionStatus = async () => {
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    setRefreshingDeletionStatus(true);
-    try {
-      await api.get('/settings/cloud/delete-data/status');
-      if (getActiveTenantId() !== tenantId) return;
-      await Promise.all([fetchCloudAccount(), refreshCloudStatus()]);
-      if (getActiveTenantId() !== tenantId) return;
-      notifyCloudAccountStatusChanged();
-      toast.success(t('cloudDeletionStatusRefreshed'));
-    } catch {
-      if (getActiveTenantId() === tenantId) {
-        toast.error(t('cloudDeletionStatusRefreshFailed'));
-      }
-    } finally {
-      setRefreshingDeletionStatus(false);
-    }
-  };
+
 
   const [analyticsLevel, setAnalyticsLevel] = useState<ProductAnalyticsLevel>('off');
   const [savingAnalytics, setSavingAnalytics] = useState(false);
@@ -2504,7 +2448,7 @@ export default function SettingsPage() {
   const loadSettingsTab = async (
     tab: string,
     signal: AbortSignal,
-    includeStatusOnly = true,
+    _includeStatusOnly = true,
   ): Promise<void> => {
     const get = async (path: string) => {
       for (let attempt = 0; ; attempt += 1) {
@@ -6527,7 +6471,7 @@ export default function SettingsPage() {
               >
                 <h2 className="font-semibold text-foreground">WaveCafee subscription</h2>
                 <p className="text-sm text-muted-foreground">
-                  Manage this installation's signed café license, subscription validity and
+                  Manage this installation&apos;s signed café license, subscription validity and
                   Cloud verification.
                 </p>
                 <Button asChild variant="outline">
