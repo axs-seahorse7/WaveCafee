@@ -35,7 +35,13 @@ import * as liveReports from './live-reports';
 import { assertOnlineAllowed, isOfflineMode } from './offline-mode';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 
-export const DEFAULT_CLOUD_SERVER_URL = 'https://blue.flopos.com/';
+const LEGACY_FLOADMIN_CLOUD_ENABLED = process.env.NODE_ENV === 'test';
+const LEGACY_FLOADMIN_CLOUD_DISABLED_MESSAGE =
+  'The legacy FloAdmin cloud integration is disabled in WaveCafee.';
+
+export const DEFAULT_CLOUD_SERVER_URL = LEGACY_FLOADMIN_CLOUD_ENABLED
+  ? 'https://blue.flopos.com/'
+  : '';
 
 const HEARTBEAT_INTERVAL_MS = 5 * 60_000;
 const OUTBOX_INTERVAL_MS = 15_000;
@@ -925,24 +931,77 @@ export class CloudSyncService {
   private autoRegisterInFlight = false;
   private runtimeStarted = false;
 
+  /**
+   * Enforce WaveCafee's data boundary for existing as well as fresh installs.
+   * POS operations remain local; legacy FloAdmin queues and credentials must
+   * never be replayed by this build.
+   */
+  private enforceWaveCafeeCloudPolicy(): void {
+    const db = getDatabase();
+    db.prepare('DELETE FROM cloud_sync_outbox').run();
+    db.prepare('DELETE FROM support_ticket_outbox').run();
+    db.prepare('DELETE FROM store_diagnostics_outbox').run();
+    this.upsertSettings({
+      cloud_server_url: '',
+      cloud_api_key: '',
+      cloud_pos_id: '',
+      cloud_store_id: '',
+      cloud_pos_hash: '',
+      cloud_device_secret: '',
+      cloud_device_created_at: '',
+      cloud_sync_enabled: '0',
+      cloud_orders_enabled: '0',
+      cloud_reports_enabled: '0',
+      cloud_command_polling_enabled: '0',
+      cloud_registration_status: 'unregistered',
+      cloud_services_disabled_by_user: 'true',
+      cloud_connected: 'false',
+      cloud_last_sync: '',
+      cloud_last_heartbeat: '',
+      cloud_last_error: '',
+      cloud_deletion_request_id: '',
+      cloud_deletion_status_token: '',
+      cloud_deletion_status: '',
+      cloud_deletion_outcome: '',
+      cloud_email_verified: 'false',
+      cloud_email_verification_sent_at: '',
+      cloud_verification_welcome_requested: '0',
+      telemetry_enabled: 'false',
+      anonymous_data_consent: 'false',
+      product_analytics_level: 'off',
+      diagnostics_consent: 'false',
+      diagnostics_transmission_enabled: 'false',
+    });
+  }
+
   start() {
     if (this.cloudDeletionInProgress) return;
     this.shutdownRequested = false;
     this.shutdownPromise = null;
     this.shutdownController = new AbortController();
     this.runtimeStarted = true;
+    this.stop();
+
+    if (!LEGACY_FLOADMIN_CLOUD_ENABLED) {
+      this.enforceWaveCafeeCloudPolicy();
+      this.settings = null;
+      log.info('[CloudSync] Legacy FloAdmin integration disabled; POS data remains local.');
+      return;
+    }
+
     const settings = this.readSettings(getDatabase());
     if (!isCloudDeletionBlocking(settings.cloud_deletion_status)) ensureCloudIdentity();
     this.reload();
-    // Register once at boot. The v2 endpoint creates/finds the live store and
-    // returns a working API key immediately; there is no claim or pending state.
     this.maybeAutoRegister();
   }
 
   reload() {
-    if (this.cloudDeletionInProgress || this.shutdownRequested) return;
     this.stop();
-    if (isOfflineMode()) return;
+    if (!LEGACY_FLOADMIN_CLOUD_ENABLED) {
+      this.settings = null;
+      return;
+    }
+    if (this.cloudDeletionInProgress || this.shutdownRequested || isOfflineMode()) return;
     const persisted = this.loadSettings(false);
     this.settings = persisted;
     if (!persisted || isCloudDeletionBlocking(persisted.cloud_deletion_status)) return;
@@ -958,7 +1017,6 @@ export class CloudSyncService {
       );
     }
     this.refreshDiagnosticsOutbox(cfg);
-
     this.startPolling();
     if (cfg.api_key || cfg.cloud_registration_status !== 'unregistered') {
       log.info('[CloudSync] started', {
@@ -976,6 +1034,7 @@ export class CloudSyncService {
 
   private refreshDiagnosticsOutbox(cfg: CloudSettings | null, enabled = true): void {
     const canSendDiagnostics =
+      LEGACY_FLOADMIN_CLOUD_ENABLED &&
       enabled &&
       !this.cloudDeletionInProgress &&
       !this.shutdownRequested &&
@@ -1065,6 +1124,7 @@ export class CloudSyncService {
 
   /** Returns whether cloud account features are available and enabled by the user. */
   isCloudAccountAvailable(): boolean {
+    if (!LEGACY_FLOADMIN_CLOUD_ENABLED) return false;
     const settings = this.readSettings(getDatabase());
     return (
       settings.cloud_registration_status === 'registered' &&
@@ -1075,6 +1135,26 @@ export class CloudSyncService {
   }
 
   getStatus() {
+    if (!LEGACY_FLOADMIN_CLOUD_ENABLED) {
+      return {
+        cloud_server_url: '',
+        cloud_pos_hash: null,
+        cloud_pos_id: null,
+        cloud_sync_enabled: false,
+        cloud_reports_enabled: false,
+        cloud_command_polling_enabled: false,
+        cloud_registration_status: 'unregistered',
+        cloud_services_disabled_by_user: true,
+        cloud_connected: false,
+        cloud_last_sync: null,
+        cloud_last_heartbeat: null,
+        cloud_last_error: null,
+        cloud_deletion_status: '',
+        cloud_deletion_outcome: '',
+        cloud_deletion_blocked: false,
+        loaded: true,
+      };
+    }
     const db = getDatabase();
     const s = this.readSettings(db);
     const deletionBlocked = isCloudDeletionBlocking(s.cloud_deletion_status);
@@ -1109,6 +1189,7 @@ export class CloudSyncService {
   // Registration carries contact metadata for FloAdmin support. It is not an
   // authentication credential and does not create a cloud owner account.
   async register(signal?: AbortSignal): Promise<Record<string, unknown>> {
+    if (!LEGACY_FLOADMIN_CLOUD_ENABLED) throw new Error(LEGACY_FLOADMIN_CLOUD_DISABLED_MESSAGE);
     throwIfRequestAborted(signal);
     if (this.cloudDeletionInProgress || this.shutdownRequested)
       throw new Error('Cloud shutdown in progress');
@@ -2934,7 +3015,7 @@ export class CloudSyncService {
 
   /** Register on startup to sync updated store metadata with FloAdmin. */
   private maybeAutoRegister() {
-    if (isOfflineMode()) return;
+    if (!LEGACY_FLOADMIN_CLOUD_ENABLED || isOfflineMode()) return;
     const db = getDatabase();
     const settings = this.readSettings(db);
     if (
@@ -2963,7 +3044,7 @@ export class CloudSyncService {
   }
 
   private attemptAutoRegister() {
-    if (this.shutdownRequested || isOfflineMode()) return;
+    if (!LEGACY_FLOADMIN_CLOUD_ENABLED || this.shutdownRequested || isOfflineMode()) return;
     let settings: Record<string, string>;
     try {
       settings = this.readSettings(getDatabase());
@@ -3352,6 +3433,9 @@ export class CloudSyncService {
     init: RequestInit,
     allowDuringDeletion = false,
   ): Promise<Response> {
+    if (!LEGACY_FLOADMIN_CLOUD_ENABLED) {
+      throw new Error(LEGACY_FLOADMIN_CLOUD_DISABLED_MESSAGE);
+    }
     if (this.cloudDeletionInProgress && !allowDuringDeletion)
       throw new Error('Cloud deletion in progress');
     assertOnlineAllowed('Cloud sync');
@@ -3420,9 +3504,10 @@ export class CloudSyncService {
   private loadSettings(ensureIdentity = true): CloudSettings | null {
     try {
       const db = getDatabase();
-      if (ensureIdentity) ensureCloudIdentity();
+      if (ensureIdentity && LEGACY_FLOADMIN_CLOUD_ENABLED) ensureCloudIdentity();
       const s = this.readSettings(db);
-      const server_url = normalizeCloudServerUrl(s.cloud_server_url || DEFAULT_CLOUD_SERVER_URL);
+      const rawServerUrl = (s.cloud_server_url || DEFAULT_CLOUD_SERVER_URL).trim();
+      const server_url = rawServerUrl ? normalizeCloudServerUrl(rawServerUrl) : '';
       return {
         server_url,
         api_key: s.cloud_api_key || '',
