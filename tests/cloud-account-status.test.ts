@@ -654,6 +654,39 @@ async function run() {
       'cancelled queued CloudSync work does not write after shutdown',
     );
 
+    // The WaveCafee production startup migration also removes retained legacy analytics secrets.
+    setSettings({
+      posthog_project_token: 'legacy-posthog-token',
+      posthog_host: 'https://legacy-posthog.example',
+      telemetry_enabled: 'true',
+      anonymous_data_consent: 'true',
+      product_analytics_level: 'full',
+      diagnostics_consent: 'true',
+      diagnostics_transmission_enabled: 'true',
+    });
+    (cloudSync as any).enforceWaveCafeeCloudPolicy();
+    const privacySettings = Object.fromEntries(
+      db
+        .prepare(
+          `SELECT key, value FROM settings WHERE key IN (
+            'posthog_project_token',
+            'posthog_host',
+            'telemetry_enabled',
+            'anonymous_data_consent',
+            'product_analytics_level',
+            'diagnostics_consent',
+            'diagnostics_transmission_enabled'
+          )`,
+        )
+        .all()
+        .map((row: any) => [row.key, row.value]),
+    ) as Record<string, string>;
+    assertEqual(privacySettings.posthog_project_token, '', 'legacy PostHog token is cleared');
+    assertEqual(privacySettings.posthog_host, '', 'legacy PostHog host is cleared');
+    assertEqual(privacySettings.telemetry_enabled, 'false', 'legacy telemetry is disabled');
+    assertEqual(privacySettings.product_analytics_level, 'off', 'legacy product analytics are off');
+    assertEqual(privacySettings.diagnostics_consent, 'false', 'legacy diagnostics consent is cleared');
+
     const results = getResults();
     if (results.failed > 0)
       throw new Error(`${results.failed} cloud account status assertions failed`);
