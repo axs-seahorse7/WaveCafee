@@ -149,7 +149,7 @@ export function isTelemetrySuppressed(): boolean {
   }
   return !(
     process.env.NODE_ENV === 'test' &&
-    process.env.WAVECAFEE_ENABLE_LEGACY_COLLECTORS_IN_TESTS === '1'
+    process.env.WAVECAFEE_TEST_TELEMETRY === '1'
   );
 }
 
