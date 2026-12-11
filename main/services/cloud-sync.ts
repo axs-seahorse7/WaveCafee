@@ -37,6 +37,13 @@ import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 
 export const DEFAULT_CLOUD_SERVER_URL = 'https://blue.flopos.com/';
 
+export function isFloAdminCloudEnabled(): boolean {
+  return (
+    process.env.NODE_ENV === 'test' ||
+    process.env.WAVECAFEE_ENABLE_FLOADMIN_CLOUD === '1'
+  );
+}
+
 const HEARTBEAT_INTERVAL_MS = 5 * 60_000;
 const OUTBOX_INTERVAL_MS = 15_000;
 const COMMAND_POLL_INTERVAL_MS = 10_000;
@@ -926,6 +933,12 @@ export class CloudSyncService {
   private runtimeStarted = false;
 
   start() {
+    if (!isFloAdminCloudEnabled()) {
+      this.stop();
+      this.runtimeStarted = false;
+      this.settings = null;
+      return;
+    }
     if (this.cloudDeletionInProgress) return;
     this.shutdownRequested = false;
     this.shutdownPromise = null;
@@ -940,6 +953,11 @@ export class CloudSyncService {
   }
 
   reload() {
+    if (!isFloAdminCloudEnabled()) {
+      this.stop();
+      this.settings = null;
+      return;
+    }
     if (this.cloudDeletionInProgress || this.shutdownRequested) return;
     this.stop();
     if (isOfflineMode()) return;
@@ -1065,6 +1083,7 @@ export class CloudSyncService {
 
   /** Returns whether cloud account features are available and enabled by the user. */
   isCloudAccountAvailable(): boolean {
+    if (!isFloAdminCloudEnabled()) return false;
     const settings = this.readSettings(getDatabase());
     return (
       settings.cloud_registration_status === 'registered' &&
@@ -1075,6 +1094,26 @@ export class CloudSyncService {
   }
 
   getStatus() {
+    if (!isFloAdminCloudEnabled()) {
+      return {
+        cloud_server_url: '',
+        cloud_pos_hash: null,
+        cloud_pos_id: null,
+        cloud_sync_enabled: false,
+        cloud_reports_enabled: false,
+        cloud_command_polling_enabled: false,
+        cloud_registration_status: 'unregistered',
+        cloud_services_disabled_by_user: true,
+        cloud_connected: false,
+        cloud_last_sync: null,
+        cloud_last_heartbeat: null,
+        cloud_last_error: null,
+        cloud_deletion_status: '',
+        cloud_deletion_outcome: '',
+        cloud_deletion_blocked: false,
+        loaded: true,
+      };
+    }
     const db = getDatabase();
     const s = this.readSettings(db);
     const deletionBlocked = isCloudDeletionBlocking(s.cloud_deletion_status);
@@ -1109,6 +1148,9 @@ export class CloudSyncService {
   // Registration carries contact metadata for FloAdmin support. It is not an
   // authentication credential and does not create a cloud owner account.
   async register(signal?: AbortSignal): Promise<Record<string, unknown>> {
+    if (!isFloAdminCloudEnabled()) {
+      throw new CloudRequestError('FloAdmin cloud services are disabled in WaveCafee', 503);
+    }
     throwIfRequestAborted(signal);
     if (this.cloudDeletionInProgress || this.shutdownRequested)
       throw new Error('Cloud shutdown in progress');
@@ -3352,6 +3394,9 @@ export class CloudSyncService {
     init: RequestInit,
     allowDuringDeletion = false,
   ): Promise<Response> {
+    if (!isFloAdminCloudEnabled()) {
+      throw new CloudRequestError('FloAdmin cloud services are disabled in WaveCafee', 503);
+    }
     if (this.cloudDeletionInProgress && !allowDuringDeletion)
       throw new Error('Cloud deletion in progress');
     assertOnlineAllowed('Cloud sync');
