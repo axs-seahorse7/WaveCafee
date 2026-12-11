@@ -37,18 +37,8 @@ export type PostHogEnvironment = 'production' | 'development';
  * Test suites run as plain Node, so they never connect even with a stubbed isPackaged.
  */
 export function postHogEnvironment(): PostHogEnvironment | null {
-  // WaveCafee builds must never connect to the legacy Flo/PostHog analytics project.
+  // The legacy Flo/PostHog project is never contacted by WaveCafee.
   return null;
-
-  // Legacy release-build configuration is retained for compatibility tests only.
-  if (process.env.CI) return null;
-  if (isOfflineMode()) return null;
-  if (process.env.E2E_TASK_LOCAL_PORTS) return null;
-  if (process.env.NODE_ENV === 'test') return null;
-  if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1') return null;
-  if ((process as NodeJS.Process & { type?: string }).type !== 'browser') return null;
-  if (process.env.FLO_POSTHOG_DEV === '1') return 'development';
-  return isOfficialReleaseBuild() ? 'production' : null;
 }
 
 export function postHogNetworkSuppressed(): boolean {
