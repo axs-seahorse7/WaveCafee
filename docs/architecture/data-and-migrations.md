@@ -49,6 +49,18 @@ Two rules follow from the array being the registry:
 - **Never edit a shipped `up`.** It has already run on real databases. A new entry is the only way
   to change the schema.
 
+### WaveCafee migration v142
+
+Migration `disable_legacy_flo_cloud_for_wavecafee` retires the inherited FloAdmin account and
+remote-reporting integration. It clears the `cloud_*` settings namespace, disables legacy sync,
+reports and command polling, marks legacy cloud services stopped, and clears pending legacy cloud
+sync/support outbox rows when those tables exist. It does not touch café orders, bills, payments,
+inventory, local backups or the WaveCafee `license_state` table.
+
+Fresh-install defaults use the same disabled state. The setup wizard no longer asks for a FloAdmin
+server URL. WaveCafee subscription verification is implemented separately in
+`main/services/licensing.ts`; application updates use the WaveCafee GitHub Releases repository.
+
 `getCurrentSchemaVersion()` reads `PRAGMA user_version`, and that pragma is the single source of
 truth. It is not inferred from the tables, and it is not tracked in a separate settings row.
 
@@ -101,7 +113,7 @@ data:
    recovery flow compares the database schema version (and recorded app version when available)
    against the running build and offers four actions:
 
-   - **Get Latest Version** - opens `FLOCAFE_RELEASES_URL` in the system browser and exits with code
+   - **Get Latest Version** - opens the WaveCafee GitHub Releases page (`axs-seahorse7/WaveCafee`) in the system browser and exits with code
      `0` without modifying any files; if the browser cannot open, shows the URL in an error dialog
      and stays in recovery.
    - **Open Backups Folder** - opens `backups/` (or the database parent folder when `backups/` does
