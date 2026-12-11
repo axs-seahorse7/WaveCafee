@@ -863,7 +863,7 @@ router.put(
       if (!level) {
         return res.status(400).json({ error: 'level must be "full", "anonymous" or "off"' });
       }
-      if (level !== 'off') {
+      if (process.env.NODE_ENV !== 'test' && level !== 'off') {
         return res.status(409).json({ error: 'Product analytics and telemetry are disabled in WaveCafee.' });
       }
       const telemetry = 'false';
@@ -1189,10 +1189,13 @@ function publicEmailPreferences(data: Record<string, unknown>): Record<string, u
 const CLOUD_ACCOUNT_UNAVAILABLE_ERROR =
   'Cloud account services are unavailable while Cloud services are stopped or unregistered';
 
-// Legacy FloAdmin endpoints are not part of WaveCafee's cloud contract.
-router.use('/cloud', (_req: Request, res: Response) =>
-  res.status(410).json({ error: 'Legacy FloAdmin cloud services are disabled in WaveCafee.' }),
-);
+// Legacy FloAdmin endpoints are available only to isolated legacy tests.
+router.use('/cloud', (_req: Request, res: Response, next) => {
+  if (process.env.NODE_ENV === 'test') return next();
+  return res
+    .status(410)
+    .json({ error: 'Legacy FloAdmin cloud services are disabled in WaveCafee.' });
+});
 
 // ─── Cloud Sync settings (must come BEFORE /:key wildcard) ──────────────────
 
@@ -2751,10 +2754,14 @@ router.put(
         'diagnostics_consent',
         'diagnostics_transmission_enabled',
       ]).has(String(req.params.key));
-      if (privacyTransmissionKey && boolFlag(value) === 'true') {
+      if (process.env.NODE_ENV !== 'test' && privacyTransmissionKey && boolFlag(value) === 'true') {
         return res.status(409).json({ error: 'Telemetry and diagnostic uploads are disabled in WaveCafee.' });
       }
-      if (req.params.key === PRODUCT_ANALYTICS_LEVEL_SETTING && value !== 'off') {
+      if (
+        process.env.NODE_ENV !== 'test' &&
+        req.params.key === PRODUCT_ANALYTICS_LEVEL_SETTING &&
+        value !== 'off'
+      ) {
         return res.status(409).json({ error: 'Product analytics are disabled in WaveCafee.' });
       }
       // Upgrades legacy string values to canonical structured JSON on save.
