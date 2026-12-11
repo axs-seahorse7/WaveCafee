@@ -286,10 +286,7 @@ export function startServer(): Promise<void> {
     // ── Auth middleware (skips /api/health and /api/auth) ─────────────
     app.use(requireAuth);
     app.use((req: Request, res: Response, next: NextFunction) => {
-      if (
-        !isLicenseProtectedOrderWrite(req.method, req.path) ||
-        isLicenseActiveForNewOrders()
-      ) {
+      if (!isLicenseProtectedOrderWrite(req.method, req.path) || isLicenseActiveForNewOrders()) {
         next();
         return;
       }
