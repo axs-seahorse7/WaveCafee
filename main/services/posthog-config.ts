@@ -1,7 +1,7 @@
 /** PostHog project configuration. Without a token the client sends nothing. */
 
 import { getSettingValue } from '../db';
-import { isOfficialReleaseBuild, readBuildPostHogSettings } from './build-identity';
+import { readBuildPostHogSettings } from './build-identity';
 
 export const POSTHOG_PROJECT_TOKEN_SETTING = 'posthog_project_token';
 export const POSTHOG_HOST_SETTING = 'posthog_host';
