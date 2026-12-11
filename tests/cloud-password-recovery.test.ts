@@ -16,7 +16,7 @@ const originalLoad = Module._load;
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-cloud-recovery-'));
 
 const mockApp = {
-  isPackaged: true,
+  isPackaged: false,
   getPath: (_name: string) => testDir,
   getVersion: () => 'test',
 };
