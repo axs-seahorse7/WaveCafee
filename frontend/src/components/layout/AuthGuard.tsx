@@ -130,16 +130,15 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   }, [pathname, user]);
 
   useEffect(() => {
-    if (isStandalonePath) {
-      setLicenseAccess('allowed');
-      return;
-    }
+    if (isStandalonePath) return;
 
     let active = true;
     const checkLicense = () => {
       const getLicenseStatus = window.electronAPI?.getLicenseStatus;
       if (!getLicenseStatus) {
-        setLicenseAccess('allowed');
+        void Promise.resolve().then(() => {
+          if (active) setLicenseAccess('allowed');
+        });
         return;
       }
       void getLicenseStatus()
