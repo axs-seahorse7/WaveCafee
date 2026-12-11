@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Injects PostHog chunk ids, uploads source maps and deletes them before packaging. Without the
- * POSTHOG_CLI_* credentials it does nothing; an upload failure only warns.
+ * Removes JavaScript source maps from build output before packaging.
+ * WaveCafee never uploads source maps to the legacy Flo/PostHog project.
  */
 
 const fs = require('node:fs');
