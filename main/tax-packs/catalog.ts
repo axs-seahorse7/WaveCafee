@@ -7,6 +7,7 @@ import {
 import { createHash, verify, type KeyLike } from 'crypto';
 import type { CountryPack, CountryTaxPackPluginArtifact, PluginPrintTemplate } from './types';
 import { TRUSTED_TAX_PACK_SIGNING_PUBLIC_KEY } from './trusted-signing-key';
+import { isLegacyFloServiceAllowed } from '../services/legacy-flo-service-policy';
 import { validateTemplateChargeRows, validateTemplateLabelsMap } from '../print/template-labels';
 
 const RELEASES_API_URL = 'https://api.github.com/repos/FreeOpenSourcePOS/FloCafe-Plugins/releases';
@@ -249,6 +250,9 @@ export async function fetchRemoteTaxPackCatalog(
   fetchImpl: FetchLike = fetch,
   signal?: AbortSignal,
 ): Promise<RemoteTaxPackCatalog> {
+  if (!isLegacyFloServiceAllowed()) {
+    throw new Error('The upstream Flo tax-pack catalog is disabled in packaged WaveCafee builds');
+  }
   assertOnlineAllowed('Tax pack catalog');
   for (let page = 1; page <= MAX_RELEASE_PAGES; page += 1) {
     assertOnlineAllowed('Tax pack catalog');
