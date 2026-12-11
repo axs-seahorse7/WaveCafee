@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { BadgeCheck, Cloud, CloudOff, KeyRound, LoaderCircle, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Textarea } from '@/components/ui/textarea';
 import type { ElectronLicenseStatus } from '@/types/electron';
 
 function formatDate(value?: string | null): string {
@@ -46,7 +45,13 @@ export default function LicensePage() {
   }, []);
 
   useEffect(() => {
-    void loadStatus();
+    let mounted = true;
+    void Promise.resolve().then(() => {
+      if (mounted) void loadStatus();
+    });
+    return () => {
+      mounted = false;
+    };
   }, [loadStatus]);
 
   const activate = async () => {
@@ -168,13 +173,13 @@ export default function LicensePage() {
                   <label htmlFor="license-token" className="text-sm font-medium">
                     Signed license token
                   </label>
-                  <Textarea
+                  <textarea
                     id="license-token"
                     value={token}
                     onChange={(event) => setToken(event.target.value)}
                     placeholder="Paste the license token copied from WaveCafee Control"
                     rows={4}
-                    className="font-mono text-xs"
+                    className="border-input bg-transparent placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-md border px-3 py-2 font-mono text-xs shadow-xs outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={submitting}
                   />
                   <p className="text-xs text-muted-foreground">
