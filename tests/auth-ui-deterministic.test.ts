@@ -669,6 +669,8 @@ async function run() {
         return 1;
       },
       cancelAnimationFrame: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
     };
 
     const axiosPkg = frontendRequire('axios');
