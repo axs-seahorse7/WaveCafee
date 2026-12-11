@@ -149,9 +149,9 @@ export function isTelemetrySuppressed(): boolean {
   ) {
     return true;
   }
-  return !(
-    process.env.NODE_ENV === 'test' &&
-    process.env.WAVECAFEE_TEST_TELEMETRY === '1'
+  return (
+    process.env.NODE_ENV !== 'test' ||
+    process.env.WAVECAFEE_TEST_TELEMETRY !== '1'
   );
 }
 
