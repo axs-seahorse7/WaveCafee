@@ -86,6 +86,7 @@ function clearCapturedEvents(): void {
 }
 
 async function main() {
+  process.env.NODE_ENV = 'test';
   initDatabase();
 
   const originalFetch = globalThis.fetch;
@@ -108,13 +109,13 @@ async function main() {
   }) as typeof fetch;
 
   try {
-    // Verify FLO_POSTHOG_DEV=1 forwards usage events and checks without collector traffic.
+    // Verify WAVECAFEE_TEST_POSTHOG=1 forwards usage events and checks without collector traffic.
     console.log('Testing PostHog dev opt-in behavior...');
 
-    process.env.NODE_ENV = 'development';
-    process.env.FLO_POSTHOG_DEV = '1';
-    process.env.FLO_POSTHOG_DEV_TOKEN = 'phc_dev_test';
-    delete process.env.FLO_TELEMETRY_DEV;
+    process.env.NODE_ENV = 'test';
+    process.env.WAVECAFEE_TEST_POSTHOG = '1';
+    process.env.WAVECAFEE_TEST_POSTHOG_TOKEN = 'phc_dev_test';
+    delete process.env.WAVECAFEE_TEST_TELEMETRY;
     delete process.env.FLO_MATRIX_OFFLINE;
     delete process.env.FLO_OFFLINE_MATRIX;
     delete process.env.CI;
@@ -139,12 +140,12 @@ async function main() {
     assert.equal(
       collectorRequests.length,
       0,
-      'FloAdmin collector must receive 0 requests when FLO_TELEMETRY_DEV is unset in dev',
+      'FloAdmin collector must receive 0 requests when WAVECAFEE_TEST_TELEMETRY is unset in dev',
     );
 
     assert.ok(
       events.length > 0,
-      'PostHog received 0 events because telemetry was suppressed in unpackaged dev with FLO_POSTHOG_DEV=1',
+      'PostHog received 0 events because telemetry was suppressed in unpackaged dev with WAVECAFEE_TEST_POSTHOG=1',
     );
     assert.ok(
       events.some((e) => e.event === 'feature_used'),
@@ -226,26 +227,26 @@ async function main() {
     assert.equal(collectorRequests.length, 0, 'No collector requests under NODE_ENV=test');
     process.env.NODE_ENV = 'development';
 
-    // Gate 5: FLO_POSTHOG_DEV unset in unpackaged dev
-    delete process.env.FLO_POSTHOG_DEV;
+    // Gate 5: WAVECAFEE_TEST_POSTHOG unset in unpackaged dev
+    delete process.env.WAVECAFEE_TEST_POSTHOG;
     collectorRequests.length = 0;
     clearCapturedEvents();
     telemetry.start();
     await sendEvent('feature_used', { feature: 'split_checks' });
     await telemetry.stop();
-    assert.equal(allCapturedEvents().length, 0, 'No PostHog events when FLO_POSTHOG_DEV is unset');
+    assert.equal(allCapturedEvents().length, 0, 'No PostHog events when WAVECAFEE_TEST_POSTHOG is unset');
     assert.equal(
       collectorRequests.length,
       0,
-      'No collector requests when FLO_POSTHOG_DEV is unset',
+      'No collector requests when WAVECAFEE_TEST_POSTHOG is unset',
     );
 
     console.log('✅ PostHog dev opt-in and suppression checks passed');
   } finally {
     globalThis.fetch = originalFetch;
     globalThis.setInterval = originalSetInterval;
-    delete process.env.FLO_POSTHOG_DEV;
-    delete process.env.FLO_POSTHOG_DEV_TOKEN;
+    delete process.env.WAVECAFEE_TEST_POSTHOG;
+    delete process.env.WAVECAFEE_TEST_POSTHOG_TOKEN;
     delete process.env.FLO_E2E_DB_PATH;
     try {
       closeDatabase();
