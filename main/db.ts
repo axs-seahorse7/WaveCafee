@@ -5697,7 +5697,7 @@ export function mergeRestoreProtectedSettings(
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
   `);
   // Clear cloud settings first; cloud identity is installation-local.
-  dbInstance.prepare("DELETE FROM settings WHERE key LIKE 'cloud_%'").run();
+  dbInstance.prepare("DELETE FROM settings WHERE key GLOB 'cloud_*'").run();
   for (const state of states) {
     if (state.key === AUTH_CLOCK_HIGH_WATER_SETTING_KEY) {
       const validLocalMs = state.present ? parseValidAuthClockHighWaterMs(state.value) : null;
