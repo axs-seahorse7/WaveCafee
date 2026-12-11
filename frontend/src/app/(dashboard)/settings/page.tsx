@@ -1137,47 +1137,6 @@ export default function SettingsPage() {
       }
     }
 
-    if (pinGate.mode === 'delete-cloud') {
-      if (process.env.NODE_ENV !== 'test') return { success: false };
-      const tenantId = getActiveTenantId();
-      try {
-        await api.post('/settings/cloud/delete-data', {
-          master_pin: pin,
-          confirmation: 'DELETE CLOUD DATA',
-        });
-        if (tenantId === null || getActiveTenantId() !== tenantId) return { success: false };
-        toast.success(t('cloudDeletionSubmitted'));
-        await Promise.all([fetchCloudAccount(), refreshCloudStatus()]);
-        if (getActiveTenantId() !== tenantId) return { success: false };
-        notifyCloudAccountStatusChanged();
-        setPinGate(null);
-        return { success: true };
-      } catch {
-        if (tenantId !== null && getActiveTenantId() === tenantId) {
-          await Promise.all([fetchCloudAccount(), refreshCloudStatus()]);
-          if (getActiveTenantId() === tenantId) notifyCloudAccountStatusChanged();
-        }
-        return { success: false, error: t('cloudDeletionFailed') };
-      }
-    }
-
-    if (pinGate.mode === 'cancel-cloud-deletion') {
-      if (process.env.NODE_ENV !== 'test') return { success: false };
-      const tenantId = getActiveTenantId();
-      try {
-        await api.post('/settings/cloud/delete-data/cancel', { master_pin: pin });
-        if (tenantId === null || getActiveTenantId() !== tenantId) return { success: false };
-        toast.success(t('cloudDeletionCancelled'));
-        await Promise.all([fetchCloudAccount(), refreshCloudStatus()]);
-        if (getActiveTenantId() !== tenantId) return { success: false };
-        notifyCloudAccountStatusChanged();
-        setPinGate(null);
-        return { success: true };
-      } catch {
-        return { success: false, error: t('cloudDeletionCancelFailed') };
-      }
-    }
-
     // mode === 'import'
     const result = await runImport(pinGate.payload.data, pinGate.payload.overwrite, pin);
     if (result.success) setPinGate(null);
