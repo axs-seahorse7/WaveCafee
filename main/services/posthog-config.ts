@@ -3,6 +3,7 @@
 import { isOfflineMode } from './offline-mode';
 import { getSettingValue } from '../db';
 import { isOfficialReleaseBuild, readBuildPostHogSettings } from './build-identity';
+import { isLegacyFloServiceAllowed } from './legacy-flo-service-policy';
 
 export const POSTHOG_PROJECT_TOKEN_SETTING = 'posthog_project_token';
 export const POSTHOG_HOST_SETTING = 'posthog_host';
@@ -37,6 +38,7 @@ export type PostHogEnvironment = 'production' | 'development';
  * Test suites run as plain Node, so they never connect even with a stubbed isPackaged.
  */
 export function postHogEnvironment(): PostHogEnvironment | null {
+  if (!isLegacyFloServiceAllowed()) return null;
   if (process.env.CI) return null;
   if (isOfflineMode()) return null;
   if (process.env.E2E_TASK_LOCAL_PORTS) return null;
