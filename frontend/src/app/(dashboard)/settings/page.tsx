@@ -979,56 +979,24 @@ export default function SettingsPage() {
     ['pending', 'processing'].includes(cloudDeletionStatus) &&
     Boolean(cloudAccount?.deletion_request?.id);
 
-  const fetchCloudAccount = async (signal?: AbortSignal): Promise<boolean> => {
+  const fetchCloudAccount = async (_signal?: AbortSignal): Promise<boolean> => {
+    // WaveCafee has no FloAdmin cloud account. Keep legacy consumers hydrated
+    // with an empty local state without requesting the retired account API.
     const tenantId = getActiveTenantId();
-    if (tenantId === null) return false;
-    const requestGeneration = ++cloudAccountRequestGeneration.current;
-    try {
-      const { data } = await api.get('/settings/cloud/account', signal ? { signal } : undefined);
-      if (signal?.aborted || getActiveTenantId() !== tenantId) return false;
-      if (requestGeneration !== cloudAccountRequestGeneration.current) return true;
-      setCloudAccount(data);
-      setCloudAccountLoadFailed(false);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionAccount(tenantId, data, false);
-      return true;
-    } catch (error) {
-      if (isRequestCancelled(error) || getActiveTenantId() !== tenantId) return false;
-      if (requestGeneration !== cloudAccountRequestGeneration.current) return false;
-      setCloudAccountLoadFailed(true);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionAccount(tenantId, null, true);
-      return false;
+    cloudAccountRequestGeneration.current += 1;
+    setCloudAccount(null);
+    setCloudAccountLoadFailed(false);
+    if (tenantId !== null && isOwnerForTenant(tenantId)) {
+      syncCloudAttentionAccount(tenantId, null, false);
     }
+    return true;
   };
 
-  const updateCloudAccountPreference = async (patch: {
+  const updateCloudAccountPreference = async (_patch: {
     product_updates?: boolean;
     marketing?: boolean;
   }) => {
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    const requestGeneration = ++cloudAccountRequestGeneration.current;
-    setCloudAccountBusy(true);
-    try {
-      const { data } = await api.put('/settings/cloud/account/preferences', patch);
-      if (
-        getActiveTenantId() !== tenantId ||
-        requestGeneration !== cloudAccountRequestGeneration.current
-      ) {
-        return;
-      }
-      const next = cloudAccount ? { ...cloudAccount, ...data } : data;
-      setCloudAccount(next);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionAccount(tenantId, next, false);
-    } catch {
-      if (
-        getActiveTenantId() === tenantId &&
-        requestGeneration === cloudAccountRequestGeneration.current
-      ) {
-        toast.error(t('couldNotSavePreference'));
-      }
-    } finally {
-      setCloudAccountBusy(false);
-    }
+    toast.error('FloAdmin cloud account preferences are not available in WaveCafee.');
   };
 
   const fetchMasterPinStatus = useCallback(async (signal?: AbortSignal): Promise<boolean> => {
@@ -6550,117 +6518,19 @@ export default function SettingsPage() {
               </div>
               {isOwner && (
                 <div
-                  data-setting-section="account-contact-email"
-                  className={`rounded-xl border p-6 ${cloudAccountAvailable && cloudAccount?.email && !cloudAccount.verified ? 'border-red-200 dark:border-red-800/40 bg-red-50/40 dark:bg-red-950/20' : 'border-border bg-card'}`}
+                  data-setting-section="wavecafee-license"
+                  className="rounded-xl border border-border bg-card p-6"
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h2 className="font-semibold text-foreground">{t('contactEmailTitle')}</h2>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {cloudAccountLoadFailed ? (
-                          t('cloudAccountLoadFailed')
-                        ) : cloudAccountAvailable ? (
-                          <Ltr>
-                            {cloudAccount?.email || user?.email || t('noCloudContactEmail')}
-                          </Ltr>
-                        ) : (
-                          t('cloudAccountUnavailable')
-                        )}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${!cloudAccountAvailable ? 'bg-muted text-muted-foreground' : cloudAccount?.verified ? 'bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-300' : 'bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}
-                    >
-                      {cloudAccountLoadFailed
-                        ? t('cloudStatusUnavailable')
-                        : !cloudAccountAvailable
-                          ? t('cloudUnavailableBadge')
-                          : cloudAccount?.verified
-                            ? t('cloudVerified')
-                            : t('cloudPendingVerification')}
-                    </span>
-                  </div>
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    {cloudAccountLoadFailed
-                      ? t('cloudAccountLoadError')
-                      : cloudAccountAvailable
-                        ? t('cloudVerificationHint')
-                        : cloudDeletionPending
-                          ? t('cloudDeletionPendingHint')
-                          : cloudDeletionStatus === 'processing'
-                            ? t('cloudDeletionProcessingHint')
-                            : cloudDeletionStatus === 'failed' ||
-                                cloudStatus.cloud_deletion_status === 'failed'
-                              ? t('cloudDeletionFailedHint')
-                              : t('cloudEnableHintAccount')}
+                  <h2 className="font-semibold text-foreground">WaveCafee license</h2>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Manage this installation's subscription and check its latest verification
+                    status. License verification is handled by WaveCafee Cloud.
                   </p>
-                  {cloudAccountLoadFailed && (
-                    <Button
-                      variant="outline"
-                      className="mt-4"
-                      onClick={() => void fetchCloudAccount()}
-                    >
-                      {t('retry')}
+                  <div className="mt-4">
+                    <Button asChild variant="outline">
+                      <Link href="/license">Open license settings</Link>
                     </Button>
-                  )}
-                  {cloudAccountAvailable && !cloudAccount?.verified && (
-                    <Button
-                      className="mt-4"
-                      disabled={cloudAccountBusy}
-                      onClick={async () => {
-                        const tenantId = getActiveTenantId();
-                        if (tenantId === null) return;
-                        setCloudAccountBusy(true);
-                        try {
-                          await api.post('/settings/cloud/account/verification');
-                          if (getActiveTenantId() !== tenantId) return;
-                          toast.success(t('verificationEmailQueued'));
-                          await fetchCloudAccount();
-                        } catch (err) {
-                          if (getActiveTenantId() === tenantId) {
-                            const detail = (err as { response?: { data?: { error?: string } } })
-                              .response?.data?.error;
-                            toast.error(
-                              detail
-                                ? `${t('verificationEmailFailed')}: ${detail}`
-                                : t('verificationEmailFailed'),
-                            );
-                          }
-                        } finally {
-                          setCloudAccountBusy(false);
-                        }
-                      }}
-                    >
-                      {cloudAccountBusy
-                        ? t('cloudSendingVerification')
-                        : t('cloudSendVerificationEmail')}
-                    </Button>
-                  )}
-                  {cloudAccountAvailable && (
-                    <div className="mt-5 space-y-3 border-t border-border pt-4">
-                      <label className="flex items-center justify-between gap-4 text-sm">
-                        <span>{t('cloudPrefProductUpdates')}</span>
-                        <Toggle
-                          value={Boolean(cloudAccount?.product_updates)}
-                          label={t('cloudPrefProductUpdates')}
-                          onChange={(value) => {
-                            void updateCloudAccountPreference({ product_updates: value });
-                          }}
-                        />
-                      </label>
-                      <label className="flex items-center justify-between gap-4 text-sm">
-                        <span>{t('cloudPrefMarketing')}</span>
-                        <Toggle
-                          value={Boolean(cloudAccount?.marketing)}
-                          label={t('cloudPrefMarketing')}
-                          onChange={(value) => {
-                            void updateCloudAccountPreference({ marketing: value });
-                          }}
-                        />
-                      </label>
-                      <p className="text-xs text-muted-foreground">{t('cloudPrefNote')}</p>
-                    </div>
-                  )}
+                  </div>
                 </div>
               )}
             </SettingsTabShell>
