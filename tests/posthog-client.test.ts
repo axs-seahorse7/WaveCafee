@@ -266,6 +266,8 @@ function latest() {
 }
 
 async function main() {
+  process.env.NODE_ENV = 'test';
+  process.env.WAVECAFEE_POSTHOG_TEST = '1';
   delete process.env.CI;
   delete process.env.FLO_MATRIX_OFFLINE;
   delete process.env.E2E_TASK_LOCAL_PORTS;
@@ -1733,6 +1735,7 @@ main()
     restorePostHogNetworkEnv();
     delete process.env.FLO_POSTHOG_DEV;
     delete process.env.FLO_POSTHOG_DEV_TOKEN;
+    delete process.env.WAVECAFEE_POSTHOG_TEST;
     try {
       closeDatabase();
     } catch {
