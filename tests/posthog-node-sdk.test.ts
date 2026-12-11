@@ -87,12 +87,13 @@ async function waitFor(predicate: () => boolean, label: string, timeoutMs = 2_00
 }
 
 async function main(): Promise<void> {
+  process.env.NODE_ENV = 'test';
   const priorCi = process.env.CI;
   const priorNodeEnv = process.env.NODE_ENV;
   const priorMatrixOffline = process.env.FLO_MATRIX_OFFLINE;
   const priorE2ePorts = process.env.E2E_TASK_LOCAL_PORTS;
   const priorSkipNetwork = process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
-  const priorPostHogDev = process.env.FLO_POSTHOG_DEV;
+  const priorPostHogDev = process.env.WAVECAFEE_TEST_POSTHOG;
   const priorProcessType = (process as NodeJS.Process & { type?: string }).type;
   const originalFetch = globalThis.fetch;
   const originalError = console.error;
@@ -168,11 +169,11 @@ async function main(): Promise<void> {
 
   try {
     delete process.env.CI;
-    delete process.env.NODE_ENV;
+    process.env.NODE_ENV = 'test';
     delete process.env.FLO_MATRIX_OFFLINE;
     delete process.env.E2E_TASK_LOCAL_PORTS;
     delete process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
-    process.env.FLO_POSTHOG_DEV = '1';
+    process.env.WAVECAFEE_TEST_POSTHOG = '1';
     Object.defineProperty(process, 'type', { value: 'browser', configurable: true });
 
     initDatabase();
@@ -362,7 +363,7 @@ async function main(): Promise<void> {
     console.warn = originalWarn;
     if (priorCi === undefined) delete process.env.CI;
     else process.env.CI = priorCi;
-    if (priorNodeEnv === undefined) delete process.env.NODE_ENV;
+    if (priorNodeEnv === undefined) process.env.NODE_ENV = 'test';
     else process.env.NODE_ENV = priorNodeEnv;
     if (priorMatrixOffline === undefined) delete process.env.FLO_MATRIX_OFFLINE;
     else process.env.FLO_MATRIX_OFFLINE = priorMatrixOffline;
@@ -370,8 +371,8 @@ async function main(): Promise<void> {
     else process.env.E2E_TASK_LOCAL_PORTS = priorE2ePorts;
     if (priorSkipNetwork === undefined) delete process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
     else process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK = priorSkipNetwork;
-    if (priorPostHogDev === undefined) delete process.env.FLO_POSTHOG_DEV;
-    else process.env.FLO_POSTHOG_DEV = priorPostHogDev;
+    if (priorPostHogDev === undefined) delete process.env.WAVECAFEE_TEST_POSTHOG;
+    else process.env.WAVECAFEE_TEST_POSTHOG = priorPostHogDev;
     if (priorProcessType === undefined) {
       delete (process as NodeJS.Process & { type?: string }).type;
     } else {
