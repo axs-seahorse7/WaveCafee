@@ -1197,7 +1197,25 @@ router.get('/cloud', requirePermission('cloud.manage'), (req: Request, res: Resp
   }
 });
 
+// The old FloAdmin cloud API is retained only for legacy test coverage. In a
+// WaveCafee production build, every /cloud/* operation is retired. The base GET
+// above remains read-only so older settings clients can discover that services
+// are disabled without causing an outbound request.
+router.use('/cloud/', (req: Request, res: Response, next: NextFunction) => {
+  if (process.env.NODE_ENV === 'test') return next();
+  return res.status(410).json({
+    code: 'legacy_cloud_disabled',
+    error: 'FloAdmin cloud services are disabled in WaveCafee.',
+  });
+});
+
 router.put('/cloud', requirePermission('cloud.manage'), (req: Request, res: Response) => {
+  if (process.env.NODE_ENV !== 'test') {
+    return res.status(410).json({
+      code: 'legacy_cloud_disabled',
+      error: 'FloAdmin cloud services are disabled in WaveCafee.',
+    });
+  }
   try {
     const {
       cloud_server_url,
