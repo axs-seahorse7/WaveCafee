@@ -136,6 +136,11 @@ export function getInstallSource(): InstallSource {
 }
 
 export function isTelemetrySuppressed(): boolean {
+  // WaveCafee does not transmit usage telemetry or diagnostic reports.
+  // Keep this hard gate until a separately reviewed, explicit consent flow exists.
+  return true;
+
+  // Legacy Flo collector logic below is intentionally unreachable in WaveCafee.
   if (isOfflineMode()) return true;
   if (
     process.env.FLO_MATRIX_OFFLINE === '1' ||
@@ -242,9 +247,8 @@ function runPostHogDailyChecks(): void {
 }
 
 export function sendEvent(eventType: string, payload?: Record<string, unknown>): Promise<boolean> {
-  if (telemetryStopping) return Promise.resolve(false);
+  if (telemetryStopping || matrixOffline()) return Promise.resolve(false);
   mirrorToPostHog(eventType, payload);
-  if (matrixOffline()) return Promise.resolve(false);
   return trackTelemetry(sendEventImpl(eventType, payload));
 }
 
