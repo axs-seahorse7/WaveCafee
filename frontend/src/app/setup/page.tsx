@@ -147,7 +147,6 @@ export default function SetupPage() {
   const isPasswordValid = validatePassword;
   const passwordMeetsRequirements = form.password.length === 0 || isPasswordValid(form.password);
   const t = useTranslations('setup');
-  const tAnalytics = useTranslations('productAnalytics');
   const tSettings = useTranslations('settings');
   const tRestore = useTranslations('restore');
   const tCommon = useTranslations('common');
