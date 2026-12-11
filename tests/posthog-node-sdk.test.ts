@@ -87,7 +87,6 @@ async function waitFor(predicate: () => boolean, label: string, timeoutMs = 2_00
 }
 
 async function main(): Promise<void> {
-  process.env.NODE_ENV = 'test';
   const priorCi = process.env.CI;
   const priorNodeEnv = process.env.NODE_ENV;
   const priorMatrixOffline = process.env.FLO_MATRIX_OFFLINE;
@@ -363,7 +362,7 @@ async function main(): Promise<void> {
     console.warn = originalWarn;
     if (priorCi === undefined) delete process.env.CI;
     else process.env.CI = priorCi;
-    if (priorNodeEnv === undefined) process.env.NODE_ENV = 'test';
+    if (priorNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = priorNodeEnv;
     if (priorMatrixOffline === undefined) delete process.env.FLO_MATRIX_OFFLINE;
     else process.env.FLO_MATRIX_OFFLINE = priorMatrixOffline;
