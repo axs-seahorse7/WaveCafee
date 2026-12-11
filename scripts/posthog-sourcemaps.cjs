@@ -7,7 +7,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const RELEASE_NAME = 'flocafe';
 const DEFAULT_HOST = 'https://eu.posthog.com';
 const ROOT = path.resolve(__dirname, '..');
 const DIRECTORIES = ['frontend/out', 'dist'];
@@ -48,11 +47,6 @@ function cliEnv(env = process.env) {
   return next;
 }
 
-function warn(message) {
-  console.log(
-    process.env.GITHUB_ACTIONS ? `::warning::${message}` : `[posthog-sourcemaps] ${message}`,
-  );
-}
 
 function removeMaps(directory) {
   if (!fs.existsSync(directory)) return;
