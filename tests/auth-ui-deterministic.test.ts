@@ -1261,6 +1261,9 @@ async function run() {
 
       renderAuthGuard();
       await flushMicrotasks();
+      // License state resolves asynchronously; render again before setup/auth effects.
+      renderAuthGuard();
+      await flushMicrotasks();
 
       assert.equal(setupStatusCalls, 1, 'AuthGuard makes initial /auth/setup/status request');
       assert.equal(
@@ -1300,6 +1303,8 @@ async function run() {
         throw new Error('Network Error');
       };
 
+      renderAuthGuard();
+      await flushMicrotasks();
       renderAuthGuard();
       await flushMicrotasks();
 
