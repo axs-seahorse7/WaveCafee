@@ -1,9 +1,9 @@
-process.env.NODE_ENV = 'test';
 /**
  * Offline mode: owner-only switch that closes every optional outbound connection.
  *
  * Usage: node tests/run-electron-node-test.cjs tests/offline-mode.test.ts
  */
+process.env.NODE_ENV = 'test';
 const Module = require('module');
 const originalLoad = Module._load;
 const fs = require('fs');
