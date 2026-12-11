@@ -56,6 +56,31 @@ async function main() {
   const { baseUrl, server } = await startServer(app);
 
   try {
+    console.log('\n0. Legacy support submissions are rejected in production builds');
+    const outboxBeforeProduction = (
+      db.prepare('SELECT COUNT(*) AS count FROM support_ticket_outbox').get() as { count: number }
+    ).count;
+    process.env.NODE_ENV = 'production';
+    const productionTicket = await api(baseUrl, '/api/support-ticket', {
+      method: 'POST',
+      headers: owner.authHeader,
+      body: {
+        client_ticket_id: '00000000-0000-0000-0000-000000000001',
+        subject: 'Production guard check',
+        message: 'This must not enter the legacy FloAdmin outbox.',
+      },
+    });
+    assertEqual(productionTicket.status, 410, 'production support route returns Gone');
+    const outboxAfterProduction = (
+      db.prepare('SELECT COUNT(*) AS count FROM support_ticket_outbox').get() as { count: number }
+    ).count;
+    assertEqual(
+      outboxAfterProduction,
+      outboxBeforeProduction,
+      'production support submissions never queue contact or diagnostics payloads',
+    );
+    process.env.NODE_ENV = 'test';
+
     console.log('\n1. Owner submits a ticket — it is queued, not sent, and lands in the outbox');
     const clientTicketId = '11111111-2222-3333-4444-555555555555';
     const createRes = await api(baseUrl, '/api/support-ticket', {
