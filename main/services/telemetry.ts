@@ -210,6 +210,7 @@ async function sendEventImpl(
 
 /** PostHog receives the same usage events; required lazily because posthog.ts imports this module. */
 function mirrorToPostHog(eventType: string, payload?: Record<string, unknown>): void {
+  if (process.env.NODE_ENV !== 'test' || process.env.WAVECAFEE_POSTHOG_TEST !== '1') return;
   if (eventType !== 'app_launch' && eventType !== 'feature_used') return;
   try {
     (require('./posthog') as typeof import('./posthog')).capturePostHogUsage(eventType, payload);
@@ -229,8 +230,9 @@ function runPostHogDailyChecks(): void {
 }
 
 export function sendEvent(eventType: string, payload?: Record<string, unknown>): Promise<boolean> {
-  if (telemetryStopping || matrixOffline()) return Promise.resolve(false);
+  if (telemetryStopping) return Promise.resolve(false);
   mirrorToPostHog(eventType, payload);
+  if (matrixOffline()) return Promise.resolve(false);
   return trackTelemetry(sendEventImpl(eventType, payload));
 }
 
