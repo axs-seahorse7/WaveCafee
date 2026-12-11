@@ -213,8 +213,11 @@ async function main() {
     assert.equal(collectorRequests.length, 0, 'No collector requests under CI');
     delete process.env.CI;
 
-    // Gate 4: NODE_ENV=test
+    // Gate 4: NODE_ENV=test must suppress PostHog even when a prior test-only
+    // dev opt-in was used above.
     process.env.NODE_ENV = 'test';
+    delete process.env.WAVECAFEE_TEST_POSTHOG;
+    delete process.env.WAVECAFEE_TEST_POSTHOG_TOKEN;
     collectorRequests.length = 0;
     clearCapturedEvents();
     telemetry.start();
