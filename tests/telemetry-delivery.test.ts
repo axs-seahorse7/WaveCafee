@@ -24,6 +24,7 @@ const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
 const { telemetry, sendEvent, TELEMETRY_URL } = require('../main/services/telemetry');
 
 async function main() {
+  process.env.NODE_ENV = 'test';
   process.env.FLO_TELEMETRY_DEV = '1';
   initDatabase();
   const db = getDatabase();
