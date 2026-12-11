@@ -277,7 +277,11 @@ export async function refreshLicenseFromCloud(): Promise<LicenseStatus> {
       signal: AbortSignal.timeout(CLOUD_CHECK_TIMEOUT_MS),
     });
     const data = (await response.json()) as CloudVerifyResponse;
-    if (!response.ok || data.success !== true || typeof data.status !== 'string') {
+    if (
+      data.success !== true ||
+      typeof data.status !== 'string' ||
+      (!response.ok && data.status !== 'not_found')
+    ) {
       throw new Error('Cloud license verification returned an unexpected response');
     }
 
