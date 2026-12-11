@@ -4,9 +4,9 @@ import { getDatabase, now } from '../db';
 import { isDemoMode } from '../demo/runtime';
 
 const CLOUD_VERIFY_URL = 'https://wavecafee-cloud.vercel.app/api/v1/licenses/verify';
-const LICENSE_PUBLIC_KEY_PEM = \`-----BEGIN PUBLIC KEY-----
+const LICENSE_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAbGOajEynRkZANa3rKVx2qrQ/WmgJDU+C+kEDHRAHSJs=
------END PUBLIC KEY-----\`;
+-----END PUBLIC KEY-----`;
 const BUNDLED_PUBLIC_KEYS = [createPublicKey(LICENSE_PUBLIC_KEY_PEM)];
 const CLOUD_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const CLOUD_CHECK_TIMEOUT_MS = 10_000;
@@ -160,14 +160,14 @@ function writeStoredLicense(input: {
 }): void {
   getDatabase()
     .prepare(
-      \`INSERT INTO license_state (id, token, license_id, remote_status, last_verified_at, updated_at)
+      `INSERT INTO license_state (id, token, license_id, remote_status, last_verified_at, updated_at)
        VALUES (1, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          token = excluded.token,
          license_id = excluded.license_id,
          remote_status = excluded.remote_status,
          last_verified_at = excluded.last_verified_at,
-         updated_at = excluded.updated_at\`,
+         updated_at = excluded.updated_at`,
     )
     .run(
       input.token,
