@@ -161,6 +161,7 @@ function requireFields(
 }
 
 async function mainTest(): Promise<void> {
+  process.env.NODE_ENV = 'test';
   // The scrub layer, on the exact broken shape, without any notification client involved.
   requireFields(
     scrubPostHogEvent(brokenEvent, main)?.properties,
@@ -208,7 +209,7 @@ async function mainTest(): Promise<void> {
 
   // Every capture point in main gets the fields, including one the SDK captured on its own.
   delete process.env.CI;
-  process.env.FLO_POSTHOG_DEV = '1';
+  process.env.WAVECAFEE_TEST_POSTHOG = '1';
   Object.defineProperty(process, 'type', { value: 'browser', configurable: true });
   initDatabase();
   setSetting('posthog_host', 'https://us.i.posthog.com');
