@@ -136,37 +136,9 @@ export function getInstallSource(): InstallSource {
 }
 
 export function isTelemetrySuppressed(): boolean {
-  // WaveCafee does not transmit usage telemetry or diagnostic reports.
-  // Keep this hard gate until a separately reviewed, explicit consent flow exists.
-  return true;
-
-  // Legacy Flo collector logic below is intentionally unreachable in WaveCafee.
-  if (isOfflineMode()) return true;
-  if (
-    process.env.FLO_MATRIX_OFFLINE === '1' ||
-    Boolean(process.env.E2E_TASK_LOCAL_PORTS) ||
-    process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1'
-  ) {
-    return true;
-  }
-  if (process.env.FLO_TELEMETRY_DEV === '1') {
-    return false;
-  }
-  if (process.env.NODE_ENV === 'test' || Boolean(process.env.CI)) {
-    return true;
-  }
-  const version = electronApp()?.getVersion?.() ?? '0.0.0';
-  if (
-    version === '1.0.0-test' ||
-    version === 'test' ||
-    version === 'e2e' ||
-    /(?:^|[-.])(?:test|e2e)(?:[-.]|$)/i.test(version)
-  ) {
-    return true;
-  }
-  const isDev = !electronApp()?.isPackaged || getBuildIdentity() === 'dev';
-  if (isDev) return true;
-  return false;
+  // Only the explicit legacy telemetry test harness may exercise the old collector.
+  // No WaveCafee development or packaged application build sends telemetry.
+  return process.env.NODE_ENV !== 'test' || process.env.FLO_TELEMETRY_DEV !== '1';
 }
 
 function matrixOffline(): boolean {
