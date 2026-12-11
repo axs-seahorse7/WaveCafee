@@ -1,3 +1,4 @@
+process.env.NODE_ENV = 'test';
 /**
  * CloudSyncService live relay report contract v1 tests (Issue #1577).
  *
