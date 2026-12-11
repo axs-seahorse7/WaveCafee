@@ -106,6 +106,7 @@ function restore(): void {
 }
 
 async function main() {
+  process.env.NODE_ENV = 'test';
   for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
 
   console.log('Telemetry run mode and install source detection');
@@ -284,7 +285,7 @@ async function main() {
   const originalFetch = globalThis.fetch;
   let body: Record<string, unknown> | null = null;
   try {
-    process.env.FLO_TELEMETRY_DEV = '1';
+    process.env.WAVECAFEE_TEST_TELEMETRY = '1';
     globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
       body = JSON.parse(String(init?.body || '{}'));
       return new Response(null, { status: 204 });
@@ -322,7 +323,7 @@ async function main() {
       'headless/non-Electron sendEvent falls back to app_version 0.0.0',
     );
   } finally {
-    delete process.env.FLO_TELEMETRY_DEV;
+    delete process.env.WAVECAFEE_TEST_TELEMETRY;
     globalThis.fetch = originalFetch;
   }
 
