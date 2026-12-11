@@ -135,12 +135,22 @@ export function getInstallSource(): InstallSource {
 }
 
 /**
- * The legacy Flo telemetry collector is intentionally disabled in WaveCafee.
- * A WaveCafee-owned collection endpoint and consent contract must exist before
- * any usage or diagnostic payload can leave the café computer.
+ * The legacy Flo telemetry collector is disconnected in WaveCafee builds.
+ * Test suites may opt in to a mocked collector only under NODE_ENV=test.
  */
 export function isTelemetrySuppressed(): boolean {
-  return true;
+  if (
+    isOfflineMode() ||
+    process.env.FLO_MATRIX_OFFLINE === '1' ||
+    Boolean(process.env.E2E_TASK_LOCAL_PORTS) ||
+    process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1'
+  ) {
+    return true;
+  }
+  return !(
+    process.env.NODE_ENV === 'test' &&
+    process.env.WAVECAFEE_ENABLE_LEGACY_COLLECTORS_IN_TESTS === '1'
+  );
 }
 
 function matrixOffline(): boolean {
