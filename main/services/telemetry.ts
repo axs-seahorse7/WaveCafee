@@ -15,7 +15,6 @@ import {
 } from '../db';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
-import { getBuildIdentity } from './build-identity';
 import { getOfflineModeAbortSignal, isOfflineMode, onOfflineModeEnabled } from './offline-mode';
 import { postHogNetworkSuppressed } from './posthog-config';
 
@@ -135,33 +134,13 @@ export function getInstallSource(): InstallSource {
   return linuxPackageFormat();
 }
 
+/**
+ * The legacy Flo telemetry collector is intentionally disabled in WaveCafee.
+ * A WaveCafee-owned collection endpoint and consent contract must exist before
+ * any usage or diagnostic payload can leave the café computer.
+ */
 export function isTelemetrySuppressed(): boolean {
-  if (isOfflineMode()) return true;
-  if (
-    process.env.FLO_MATRIX_OFFLINE === '1' ||
-    Boolean(process.env.E2E_TASK_LOCAL_PORTS) ||
-    process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1'
-  ) {
-    return true;
-  }
-  if (process.env.FLO_TELEMETRY_DEV === '1') {
-    return false;
-  }
-  if (process.env.NODE_ENV === 'test' || Boolean(process.env.CI)) {
-    return true;
-  }
-  const version = electronApp()?.getVersion?.() ?? '0.0.0';
-  if (
-    version === '1.0.0-test' ||
-    version === 'test' ||
-    version === 'e2e' ||
-    /(?:^|[-.])(?:test|e2e)(?:[-.]|$)/i.test(version)
-  ) {
-    return true;
-  }
-  const isDev = !electronApp()?.isPackaged || getBuildIdentity() === 'dev';
-  if (isDev) return true;
-  return false;
+  return true;
 }
 
 function matrixOffline(): boolean {
