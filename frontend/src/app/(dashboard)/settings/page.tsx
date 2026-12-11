@@ -6730,7 +6730,7 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {isOwner && (
+              {false && isOwner && (
                 <div
                   data-setting-section="cloud-privacy-controls"
                   className="rounded-xl border border-border bg-card p-6"
@@ -6848,6 +6848,19 @@ export default function SettingsPage() {
                     )}
                   </div>
                   <p className="mt-3 text-xs text-muted-foreground">{t('cloudTelemetryNote')}</p>
+                </div>
+              )}
+              {isOwner && (
+                <div
+                  data-setting-section="wavecafee-cloud-privacy"
+                  className="rounded-xl border border-border bg-card p-6"
+                >
+                  <h2 className="font-semibold text-foreground">WaveCafee Cloud privacy</h2>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    WaveCafee Cloud verifies subscriptions and provides application updates.
+                    Café orders, bills, payments, inventory and sales reports stay in the local
+                    database and are not uploaded for remote reporting.
+                  </p>
                 </div>
               )}
             </SettingsTabShell>
@@ -7022,6 +7035,8 @@ export default function SettingsPage() {
           <TabsContent value="mobile-access">
             {canManageMobileAccess ? (
               <SettingsTabShell title={t('tabMobileAccess')}>
+                {false && (
+                  <>
                 {/* FloAdmin — cloud services */}
                 <div
                   data-setting-section="floadmin-reporting"
@@ -7201,6 +7216,33 @@ export default function SettingsPage() {
                       )}
                     </>
                   )}
+                </div>
+
+                  </>
+                )}
+                <div
+                  data-setting-section="wavecafee-cloud"
+                  className="bg-card rounded-xl border border-border p-6 space-y-4"
+                >
+                  <div className="flex items-center gap-2">
+                    <Cloud size={20} className="text-brand" />
+                    <div>
+                      <h2 className="font-semibold text-foreground">WaveCafee Cloud</h2>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Subscription activation, license verification and application updates.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-muted p-4 space-y-2 text-sm text-muted-foreground">
+                    <p>
+                      This installation uses WaveCafee services for subscription verification
+                      and software updates. There is no FloAdmin account registration.
+                    </p>
+                    <p>
+                      Café orders, bills, payments, inventory and sales reports remain on this
+                      computer. Legacy remote reporting and remote commands are disabled.
+                    </p>
+                  </div>
                 </div>
 
                 {/* RevFlo — app download */}
