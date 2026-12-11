@@ -208,9 +208,17 @@ export default function LicensePage() {
               >
                 Refresh cloud verification
               </Button>
-              {active && (
+              {active ? (
                 <Button className="flex-1" onClick={() => window.location.assign('/')}>
                   Continue to WaveCafee
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => window.location.assign('/')}
+                >
+                  Continue to existing data
                 </Button>
               )}
             </div>
