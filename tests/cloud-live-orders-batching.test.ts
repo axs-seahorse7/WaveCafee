@@ -1,3 +1,4 @@
+process.env.NODE_ENV = 'test';
 /**
  * Tests for CloudSyncService live-orders batched decoration (ARCH-009a / Issue #1187).
  *
