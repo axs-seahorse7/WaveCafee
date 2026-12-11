@@ -127,12 +127,12 @@ async function openReleasesPage(deps: DowngradeRecoveryDeps): Promise<boolean> {
     return true;
   } catch (error: unknown) {
     if (deps.isShutdownRequested() || isShutdownAbortError(error)) return false;
-    deps.log.error('[Recovery] Failed to open Flo Cafe releases page:', error);
+    deps.log.error('[Recovery] Failed to open WaveCafee releases page:', error);
     const errorMessage = error instanceof Error ? error.message : 'unknown error';
     await deps.dialog.showMessageBox({
       type: 'error',
       title: 'Cannot Open Download Page',
-      message: 'Could not open the Flo Cafe releases page in your browser.',
+      message: 'Could not open the WaveCafee releases page in your browser.',
       detail: `Open this address manually to download the latest WaveCafee release:\n${WAVECAFEE_RELEASES_URL}\n\nError: ${errorMessage}`,
       buttons: ['OK'],
       defaultId: 0,
@@ -306,7 +306,7 @@ export async function runDowngradeRecoveryFlow(
       'Opening a newer database with an older version of Flo Cafe is blocked so your data is never altered or lost.',
       '',
       'Choose how to continue:',
-      '- Get Latest Version: download and install the latest Flo Cafe release (recommended).',
+      '- Get Latest Version: download and install the latest WaveCafee release (recommended).',
       '- Open Backups Folder: view your local backups in the file manager.',
       '- Restore Compatible Backup: restore an earlier compatible backup and preserve the newer database aside.',
       '- Exit: close Flo Cafe safely without changing any files.',
