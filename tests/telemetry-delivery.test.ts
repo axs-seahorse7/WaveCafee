@@ -25,6 +25,10 @@ const { telemetry, sendEvent, TELEMETRY_URL } = require('../main/services/teleme
 
 async function main() {
   process.env.NODE_ENV = 'test';
+  delete process.env.CI;
+  delete process.env.FLO_MATRIX_OFFLINE;
+  delete process.env.E2E_TASK_LOCAL_PORTS;
+  delete process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
   process.env.FLO_TELEMETRY_DEV = '1';
   initDatabase();
   const db = getDatabase();
