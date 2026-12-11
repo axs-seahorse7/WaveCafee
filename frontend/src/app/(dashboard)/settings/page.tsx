@@ -2043,7 +2043,9 @@ export default function SettingsPage() {
   const [cloudPrivacyHydrated, setCloudPrivacyHydrated] = useState(false);
 
   const [savingCloud, setSavingCloud] = useState(false);
-remove legacy cloud registration state
+  const [registeringCloud, setRegisteringCloud] = useState(false);
+  const [showInitializeCloudConfirm, setShowInitializeCloudConfirm] = useState(false);
+
   const cloudServicesStopped = cloudStatus.cloud_services_disabled_by_user;
   const cloudDeletionFinal =
     !cloudPrivacyHydrated ||
@@ -3265,8 +3267,3524 @@ remove legacy cloud registration state
         return;
       }
       if (tab === 'mobile-access') {
-        if (includeStatusOnly && canManageMobileAccess) {
-                    } catch {
+        if (canManageCloud) await loadCloud(false);
+      }
+    } catch (error) {
+      if (!isRequestCancelled(error) && active()) {
+        // Individual Settings sections are best-effort; the panel remains usable
+        // and its existing manual refresh actions remain available.
+      }
+      throw error;
+    }
+  };
+
+  const startSettingsTabLoad = (
+    tab: string,
+    controller: AbortController,
+    includeStatusOnly = true,
+  ): Promise<void> => {
+    const tenantId = currentTenant?.id;
+    if (!tenantId) return Promise.resolve();
+    const { signal } = controller;
+    const key = `${tenantId}:${tab}${tab === 'mobile-access' && !includeStatusOnly ? ':status' : ''}`;
+    const requiresCloudHydration =
+      tab === 'mobile-access' && !includeStatusOnly && !cloudHydrationSucceeded.current;
+    if (loadedSettingsTabs.current.has(key) && !requiresCloudHydration) return Promise.resolve();
+    const existing = settingsTabLoadPromises.current.get(key);
+    if (existing) return existing;
+    const promise = loadSettingsTab(tab, signal, includeStatusOnly).then(() => {
+      if (!signal.aborted) loadedSettingsTabs.current.add(key);
+    });
+    settingsTabLoadPromises.current.set(key, promise);
+    settingsTabLoadControllers.current.set(key, controller);
+    void promise.then(
+      () => {
+        if (settingsTabLoadPromises.current.get(key) === promise) {
+          settingsTabLoadPromises.current.delete(key);
+          if (settingsTabLoadControllers.current.get(key) === controller) {
+            settingsTabLoadControllers.current.delete(key);
+          }
+        }
+      },
+      () => {
+        if (settingsTabLoadPromises.current.get(key) === promise) {
+          settingsTabLoadPromises.current.delete(key);
+          if (settingsTabLoadControllers.current.get(key) === controller) {
+            settingsTabLoadControllers.current.delete(key);
+          }
+        }
+      },
+    );
+    return promise;
+  };
+
+  useEffect(() => {
+    if (!currentTenant?.id) return;
+    const key = `${currentTenant.id}:${activeTab}`;
+    if (loadedSettingsTabs.current.has(key)) return;
+    const tabLoadPromises = settingsTabLoadPromises.current;
+    const tabLoadControllers = settingsTabLoadControllers.current;
+    const controller = new AbortController();
+    void startSettingsTabLoad(activeTab, controller).catch(() => {});
+    return () => {
+      controller.abort();
+      if (tabLoadPromises.has(key)) {
+        tabLoadPromises.delete(key);
+      }
+      if (tabLoadControllers.get(key) === controller) {
+        tabLoadControllers.delete(key);
+      }
+    };
+    // The tab and tenant identity are the intentional hydration boundaries.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, currentTenant?.id, isOwner]);
+
+  useEffect(() => {
+    mobileAccessRequestGeneration.current += 1;
+    mobileAccessRequestController.current?.abort();
+    mobileAccessRequestController.current = null;
+    return () => {
+      mobileAccessRequestGeneration.current += 1;
+      mobileAccessRequestController.current?.abort();
+      mobileAccessRequestController.current = null;
+    };
+  }, [activeTab, currentTenant?.id]);
+
+  useEffect(() => {
+    if (requestedAction !== 'health-check' || !currentTenant?.id || !canManageDatabase) return;
+    const key = `${currentTenant.id}:health-check`;
+    if (healthCheckLoaded.current === key) return;
+    const controller = new AbortController();
+    api
+      .get('/db-tools/health-check', { signal: controller.signal })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        healthCheckLoaded.current = key;
+        setHealthReport(data);
+      })
+      .catch((error) => {
+        if (!isRequestCancelled(error) && !controller.signal.aborted) {
+          toast.error(t('healthCheckFailed'));
+          setHealthCheckOpen(false);
+        }
+      });
+    return () => controller.abort();
+  }, [activeTab, canManageDatabase, currentTenant?.id, requestedAction, t]);
+
+  // Restore a backup file the operator picks from anywhere on disk. This is the
+  // path a shop on Windows needs so nobody has to hand-copy flo.db over the live
+  // database; the app closes and reopens the database itself.
+  const handleRestoreFromFile = useCallback(async () => {
+    if (!canManageDatabase) return;
+    if (!window.electronAPI?.pickRestoreFile) {
+      toast.error(tCommon('notAvailable'));
+      return;
+    }
+    const picked = await window.electronAPI.pickRestoreFile();
+    if (picked.canceled || !picked.path || !picked.token) return;
+
+    const fileName = picked.path.split(/[\\/]/).pop() || picked.path;
+    const ok = await confirm(
+      `${t('restoreConfirm', { fileName })}\n\n${t('restoreReplacesDetail')}\n\n${t('restoreKeepsDetail')}\n\n${t('restoreSafetyCopyDetail')}`,
+      { title: t('confirmRestoreTitle'), confirmLabel: t('restoreBackup'), destructive: true },
+    );
+    if (!ok) return;
+
+    try {
+      const { data } = await api.post('/db/restore', {
+        confirmation: RESTORE_CONFIRMATION,
+        selection_token: picked.token,
+      });
+      toast.success(tRestore('success'));
+      setTimeout(() => window.location.reload(), 1500);
+      return data;
+    } catch (error) {
+      const detail = axios.isAxiosError(error)
+        ? (error.response?.data as { error?: string } | undefined)?.error
+        : undefined;
+      toast.error(detail || t('restoreFailedGeneric'));
+    }
+  }, [canManageDatabase, confirm, t, tCommon, tRestore]);
+
+  useEffect(() => {
+    if (requestedAction !== 'restore-from-file') return;
+    // Consume the deep link exactly once, before the work runs. Stripping the
+    // parameter first is what keeps a finished restore from reopening the picker
+    // when the page reloads, and it leaves no armed parameter behind when the
+    // operator cancels, so the next menu click lands on a different address and
+    // fires the action again.
+    router.replace(`/settings?tab=${activeTabRef.current || 'data'}`, { scroll: false });
+    if (!canManageDatabase) return;
+    void handleRestoreFromFile();
+  }, [canManageDatabase, requestedAction, handleRestoreFromFile, router]);
+
+  const saveCloud = async (silent = false) => {
+    if (!canManageCloud) return;
+    const tenantId = getActiveTenantId();
+    if (tenantId === null) return;
+    setSavingCloud(true);
+    try {
+      const resumingStoppedCloud = cloudServicesStopped && cloudSettings.cloud_sync_enabled;
+      const res = await api.put('/settings/cloud', {
+        cloud_sync_enabled: cloudSettings.cloud_sync_enabled,
+        cloud_reports_enabled: resumingStoppedCloud ? true : undefined,
+        cloud_command_polling_enabled: resumingStoppedCloud ? true : undefined,
+      });
+      if (getActiveTenantId() !== tenantId) return;
+      const next = { ...cloudSettings, ...res.data };
+      setCloudSettings(next);
+      setSavedCloudSettings(next);
+      const nextCloudStatus = {
+        cloud_registration_status: res.data.cloud_registration_status || 'unregistered',
+        cloud_services_disabled_by_user: !!res.data.cloud_services_disabled_by_user,
+        cloud_connected: !!res.data.cloud_connected,
+        cloud_last_heartbeat: res.data.cloud_last_heartbeat || null,
+        cloud_last_error: res.data.cloud_last_error || null,
+        cloud_deletion_status: res.data.cloud_deletion_status || '',
+      };
+      setCloudStatus(nextCloudStatus);
+      if (isOwnerForTenant(tenantId)) syncCloudAttentionStatus(tenantId, nextCloudStatus);
+      await fetchCloudAccount();
+      if (getActiveTenantId() !== tenantId) return;
+      notifyCloudAccountStatusChanged();
+      if (!silent) toast.success(t('cloudSaved'));
+    } catch (err) {
+      if (!silent && getActiveTenantId() === tenantId) toast.error(t('cloudSaveFailed'));
+      throw err;
+    } finally {
+      setSavingCloud(false);
+    }
+  };
+
+  const resetCloud = () => {
+    setCloudSettings(savedCloudSettings);
+  };
+
+  const registerCloud = async (email: string) => {
+    if (!canManageCloud) return;
+    const tenantId = getActiveTenantId();
+    if (tenantId === null) return;
+    setRegisteringCloud(true);
+    try {
+      const res = await api.post('/settings/cloud/register', { email });
+      if (getActiveTenantId() !== tenantId) return;
+      const registrationStatus = res.data.cloud_registration_status || 'unregistered';
+      cloudRegistrationStatus.current = registrationStatus;
+      cloudHydrationGeneration.current += 1;
+      cloudHydrated.current = false;
+      cloudHydrationSucceeded.current = false;
+      cloudHydrationPromise.current = null;
+      const nextCloudStatus = {
+        cloud_registration_status: registrationStatus,
+        cloud_services_disabled_by_user: !!res.data.cloud_services_disabled_by_user,
+        cloud_connected: !!res.data.cloud_connected,
+        cloud_last_heartbeat: res.data.cloud_last_heartbeat || null,
+        cloud_last_error: res.data.cloud_last_error || null,
+        cloud_deletion_status: res.data.cloud_deletion_status || '',
+      };
+      setCloudStatus(nextCloudStatus);
+      if (isOwnerForTenant(tenantId)) syncCloudAttentionStatus(tenantId, nextCloudStatus);
+      setCloudSettings((prev) => ({
+        ...prev,
+        cloud_api_key: res.data.cloud_api_key || prev.cloud_api_key,
+        cloud_store_id: res.data.cloud_store_id || prev.cloud_store_id,
+      }));
+      await fetchCloudAccount();
+      if (getActiveTenantId() !== tenantId) return;
+      notifyCloudAccountStatusChanged();
+      if (registrationStatus === 'registered') {
+        const mobileAccessKeys = [`${tenantId}:mobile-access`, `${tenantId}:mobile-access:status`];
+        mobileAccessKeys.forEach((key) => {
+          settingsTabLoadControllers.current.get(key)?.abort();
+          settingsTabLoadControllers.current.delete(key);
+          settingsTabLoadPromises.current.delete(key);
+          loadedSettingsTabs.current.delete(key);
+        });
+        if (activeTabRef.current === 'mobile-access') {
+          const controller = new AbortController();
+          mobileAccessRequestController.current = controller;
+          try {
+            await startSettingsTabLoad('mobile-access', controller);
+          } finally {
+            if (mobileAccessRequestController.current === controller) {
+              mobileAccessRequestController.current = null;
+            }
+            controller.abort();
+          }
+        }
+        if (getActiveTenantId() === tenantId) {
+          toast.success(t('cloudRegistrationSuccess'));
+        }
+      }
+    } catch (error) {
+      if (isRequestCancelled(error)) return;
+      if (getActiveTenantId() === tenantId) {
+        toast.error(t('cloudRegistrationFailed'));
+      }
+    } finally {
+      setRegisteringCloud(false);
+    }
+  };
+
+  const saveAnalyticsLevel = async (level: ProductAnalyticsLevel) => {
+    if (!isAdmin) return;
+    const previous = analyticsLevel;
+    setAnalyticsLevel(level);
+    setSavingAnalytics(true);
+    try {
+      await api.put('/settings/product-analytics', { level });
+    } catch {
+      setAnalyticsLevel(previous);
+      toast.error(t('saveFailed'));
+    } finally {
+      setSavingAnalytics(false);
+    }
+  };
+
+  const saveDiagnosticsConsent = async (enabled: boolean) => {
+    if (!isAdmin) return;
+    const previous = diagnosticsConsent;
+    setDiagnosticsConsent(enabled);
+    setSavingDiagnosticsConsent(true);
+    try {
+      await api.put('/settings/diagnostics_consent', { value: enabled ? 'true' : 'false' });
+    } catch {
+      setDiagnosticsConsent(previous);
+      toast.error(t('saveFailed'));
+    } finally {
+      setSavingDiagnosticsConsent(false);
+    }
+  };
+
+  const connectGoogleDrive = async () => {
+    if (!canManageGoogleDrive) return;
+    const confirmationMessage = `${t('googleDrivePrivacyAcknowledgement')}\n\n⚠️ ${t('googleDrivePermissionNotice')}`;
+    const acknowledged = await confirm(confirmationMessage, {
+      title: t('googleDrivePrivacyWarningTitle'),
+      confirmLabel: t('googleDriveAcknowledge'),
+    });
+    if (!acknowledged) return;
+    driveBackupsGenerationRef.current += 1;
+    setRemoteBackups([]);
+    setRemoteBackupsLoading(false);
+    setRemoteBackupsLoadingMore(false);
+    setRemoteBackupsNextCursor(null);
+    setRemoteBackupsHasMore(false);
+    setRemoteBackupsLoadMoreError(null);
+    setGoogleDriveDestinations([]);
+    setConnectingGoogleDrive(true);
+    try {
+      const res = await api.post('/settings/google-drive/connect', {
+        warning_acknowledged: true,
+        allow_switch: true,
+      });
+      setGoogleDriveStatus((prev) => ({ ...prev, ...res.data }));
+      void fetchRemoteGoogleDriveBackups();
+      toast.success(t('googleDriveConnectedSuccess'));
+      fetchBackups();
+    } catch (err: unknown) {
+      const errorCode = (err as { response?: { data?: { error?: string } } })?.response?.data
+        ?.error;
+      if (errorCode === 'permission_denied') {
+        toast.error(t('googleDrivePermissionDenied'), { duration: 6000 });
+      } else {
+        toast.error(t('googleDriveConnectFailed'));
+      }
+    } finally {
+      setConnectingGoogleDrive(false);
+    }
+  };
+
+  const disconnectGoogleDrive = async () => {
+    const ok = await confirm(t('googleDriveDisconnectConfirm'), {
+      confirmLabel: t('googleDriveDisconnect'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setDisconnectingGoogleDrive(true);
+    try {
+      const res = await api.post('/settings/google-drive/disconnect');
+      setGoogleDriveStatus((prev) => ({ ...prev, ...res.data }));
+      driveBackupsGenerationRef.current += 1;
+      setRemoteBackups([]);
+      setRemoteBackupsLoading(false);
+      setRemoteBackupsLoadingMore(false);
+      setRemoteBackupsNextCursor(null);
+      setRemoteBackupsHasMore(false);
+      setRemoteBackupsLoadMoreError(null);
+      setGoogleDriveDestinations([]);
+      if (res.data?.revoke_status === 'unconfirmed') toast.error(t('googleDriveRevokePending'));
+      else toast.success(t('googleDriveDisconnectedSuccess'));
+    } catch {
+      toast.error(t('googleDriveDisconnectFailed'));
+    } finally {
+      setDisconnectingGoogleDrive(false);
+    }
+  };
+
+  const backupToGoogleDriveNow = async () => {
+    const acknowledged = await confirm(t('googleDrivePrivacyAcknowledgement'), {
+      title: t('googleDrivePrivacyWarningTitle'),
+      confirmLabel: t('googleDriveAcknowledge'),
+    });
+    if (!acknowledged) return;
+    setBackingUpGoogleDrive(true);
+    try {
+      const res = await api.post('/settings/google-drive/backup-now', {
+        warning_acknowledged: true,
+      });
+      setGoogleDriveStatus((prev) => ({ ...prev, ...res.data }));
+      const jobId = res.data?.job?.id;
+      if (typeof jobId !== 'string') {
+        toast.success(t('googleDriveBackupQueued'));
+        return;
+      }
+      while (true) {
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, GOOGLE_DRIVE_JOB_POLL_INTERVAL_MS),
+        );
+        const job = await fetchGoogleDriveJob(jobId);
+        if (!job) throw new Error('Google Drive backup job was not found');
+        setGoogleDriveStatus((previous) => ({ ...previous, job }));
+        if (job.state === 'succeeded' || job.state === 'retention_pending') {
+          await Promise.all([fetchGoogleDriveStatus(), fetchRemoteGoogleDriveBackups()]);
+          if (job.state === 'retention_pending') toast(t('googleDriveRetentionPending'));
+          else toast.success(t('googleDriveBackupSuccess'));
+          return;
+        }
+        if (
+          job.state === 'failed' ||
+          job.state === 'cancelled' ||
+          job.state === 'offline_pending'
+        ) {
+          await fetchGoogleDriveStatus();
+          toast.error(
+            t(
+              job.state === 'offline_pending'
+                ? 'googleDriveBackupRetryPending'
+                : 'googleDriveBackupFailed',
+            ),
+          );
+          return;
+        }
+      }
+    } catch {
+      toast.error(t('googleDriveBackupFailed'));
+      fetchGoogleDriveStatus();
+    } finally {
+      setBackingUpGoogleDrive(false);
+    }
+  };
+
+  const restoreRemoteGoogleDriveBackup = async (backup: GoogleDriveRemoteBackup) => {
+    if (masterPinStatus.available && !masterPinStatus.isSet) {
+      toast.error(t('setMasterPinFirst'));
+      return;
+    }
+    if (!masterPinStatus.available) {
+      toast.error(tCommon('notAvailable'));
+      return;
+    }
+    const message = `${t('restoreConfirm', { fileName: backup.name })}\n\n${t('googleDriveRestoreNotice')}`;
+    const ok = await confirm(message, {
+      title: t('googleDriveRestoreTitle'),
+      confirmLabel: t('googleDriveRestore'),
+      destructive: true,
+    });
+    if (!ok) return;
+
+    setPinGate({
+      mode: 'restore-google-drive',
+      payload: { fileId: backup.id, sha256: backup.sha256 },
+    });
+  };
+
+  const updateGoogleDrivePrefs = async (patch: {
+    frequency?: 'daily' | 'weekly';
+    retention_count?: number;
+  }) => {
+    const previous = googleDriveStatus;
+    setGoogleDriveStatus((prev) => ({ ...prev, ...patch }));
+    setSavingGoogleDrivePrefs(true);
+    try {
+      const res = await api.put('/settings/google-drive', patch);
+      setGoogleDriveStatus((prev) => ({ ...prev, ...res.data }));
+    } catch {
+      setGoogleDriveStatus(previous);
+      toast.error(t('googleDriveSavePreferencesFailed'));
+    } finally {
+      setSavingGoogleDrivePrefs(false);
+    }
+  };
+
+  const createGoogleDriveDestination = async () => {
+    setManagingGoogleDriveDestination(true);
+    try {
+      const res = await api.post('/settings/google-drive/destinations');
+      setGoogleDriveStatus((previous) => ({ ...previous, ...res.data }));
+      await fetchGoogleDriveDestinations();
+      toast.success(t('googleDriveDestinationCreated'));
+    } catch {
+      toast.error(t('googleDriveDestinationCreateFailed'));
+    } finally {
+      setManagingGoogleDriveDestination(false);
+    }
+  };
+
+  const selectGoogleDriveDestination = async (folderId: string) => {
+    const destination = googleDriveDestinations.find((candidate) => candidate.id === folderId);
+    if (!destination) {
+      toast.error(t('googleDriveDestinationSelectFailed'));
+      return;
+    }
+    const previous = googleDriveStatus;
+    setManagingGoogleDriveDestination(true);
+    try {
+      const res = await api.put('/settings/google-drive', {
+        destination_folder_id: destination.id,
+      });
+      setGoogleDriveStatus((current) => ({ ...current, ...res.data }));
+      await fetchGoogleDriveDestinations();
+    } catch {
+      setGoogleDriveStatus(previous);
+      toast.error(t('googleDriveDestinationSelectFailed'));
+    } finally {
+      setManagingGoogleDriveDestination(false);
+    }
+  };
+
+  const reconcileKitchenSetting = async (
+    field: 'kdsEnabled' | 'kotPrintingEnabled' | 'requireKitchenDelivered',
+    saveTenantId: number | null,
+    failedVersion: number,
+  ) => {
+    const isStillCurrentFailure = () =>
+      getActiveTenantId() === saveTenantId &&
+      (pendingKitchenSaves.current.get(field) || 0) === 0 &&
+      (hydrationTouchVersions.current.get(field) || 0) === failedVersion &&
+      (confirmedKitchenVersions.current.get(field) || 0) < failedVersion;
+
+    if (!isStillCurrentFailure()) return;
+
+    const path =
+      field === 'kdsEnabled'
+        ? '/settings/kds_enabled'
+        : field === 'kotPrintingEnabled'
+          ? '/settings/kot_printing_enabled'
+          : '/settings/require_kitchen_delivered_before_settlement';
+
+    try {
+      const res = await api.get(path);
+      if (!isStillCurrentFailure()) return;
+      const rawValue = res?.data?.setting?.value;
+      const authoritative =
+        field === 'requireKitchenDelivered' ? rawValue === 'true' : rawValue !== 'false';
+      if (confirmedKitchenSettings.current.tenantId !== saveTenantId) {
+        confirmedKitchenSettings.current = { tenantId: saveTenantId };
+      }
+      confirmedKitchenSettings.current[field] = authoritative;
+      applyKitchenSettingValue(field, authoritative, saveTenantId);
+    } catch (error) {
+      if (
+        (field === 'kotPrintingEnabled' || field === 'kdsEnabled') &&
+        axios.isAxiosError(error) &&
+        error.response?.status === 404
+      ) {
+        if (!isStillCurrentFailure()) return;
+        if (confirmedKitchenSettings.current.tenantId !== saveTenantId) {
+          confirmedKitchenSettings.current = { tenantId: saveTenantId };
+        }
+        confirmedKitchenSettings.current[field] = true;
+        applyKitchenSettingValue(field, true, saveTenantId);
+        return;
+      }
+      if (getActiveTenantId() === saveTenantId && saveTenantId !== null) {
+        loadedSettingsTabs.current.delete(`${saveTenantId}:kds`);
+        loadedSettingsTabs.current.delete(`${saveTenantId}:receipts-printers`);
+        loadedSettingsTabs.current.delete(`${saveTenantId}:kitchen-stations`);
+      }
+    }
+  };
+
+  const saveKitchenSetting = async (
+    field: 'kdsEnabled' | 'kotPrintingEnabled' | 'requireKitchenDelivered',
+    enabled: boolean,
+    defaultFallback: boolean,
+    path: string,
+    toasts?: { on: string; off: string },
+  ) => {
+    const saveTenantId = getActiveTenantId();
+    syncTenantTracking(saveTenantId);
+    const editVersion = markHydrationTouched(field);
+    failedKitchenSaveVersions.current.delete(field);
+    pendingKitchenSaves.current.set(field, (pendingKitchenSaves.current.get(field) || 0) + 1);
+    applyKitchenSettingValue(field, enabled, saveTenantId);
+    let shouldReconcile = false;
+    let failedVersion = editVersion;
+    try {
+      await api.put(path, { value: enabled ? 'true' : 'false' });
+      if (getActiveTenantId() === saveTenantId) {
+        const currentVersion = hydrationTouchVersions.current.get(field) || 0;
+        const confirmedVersion =
+          currentVersion === editVersion ? markHydrationTouched(field) : editVersion;
+        const previousConfirmedVersion = confirmedKitchenVersions.current.get(field) || 0;
+        if (confirmedVersion >= previousConfirmedVersion) {
+          confirmedKitchenVersions.current.set(field, confirmedVersion);
+          if (confirmedKitchenSettings.current.tenantId !== saveTenantId) {
+            confirmedKitchenSettings.current = { tenantId: saveTenantId };
+          }
+          confirmedKitchenSettings.current[field] = enabled;
+        }
+        if (currentVersion === editVersion) {
+          applyKitchenSettingValue(field, enabled, saveTenantId);
+          if (toasts) toast.success(enabled ? toasts.on : toasts.off);
+        }
+      }
+      if (field === 'kdsEnabled' && saveTenantId) {
+        loadedSettingsTabs.current.delete(`${saveTenantId}:kitchen-stations`);
+      }
+    } catch {
+      if (getActiveTenantId() === saveTenantId) {
+        const currentVersion = hydrationTouchVersions.current.get(field) || 0;
+        if (currentVersion === editVersion) {
+          failedVersion = markHydrationTouched(field);
+          failedKitchenSaveVersions.current.set(field, failedVersion);
+          const fallback =
+            confirmedKitchenSettings.current.tenantId === saveTenantId &&
+            confirmedKitchenSettings.current[field] !== undefined
+              ? confirmedKitchenSettings.current[field]!
+              : defaultFallback;
+          applyKitchenSettingValue(field, fallback, saveTenantId);
+          shouldReconcile = true;
+          toast.error(t('saveFailed'));
+        }
+      }
+    } finally {
+      if (getActiveTenantId() === saveTenantId) {
+        const remaining = Math.max(0, (pendingKitchenSaves.current.get(field) || 0) - 1);
+        if (remaining === 0) {
+          pendingKitchenSaves.current.delete(field);
+        } else {
+          pendingKitchenSaves.current.set(field, remaining);
+        }
+      }
+    }
+    if (shouldReconcile) {
+      await reconcileKitchenSetting(field, saveTenantId, failedVersion);
+    }
+  };
+
+  // Saved immediately because turning KDS off invalidates pairing tokens server-side.
+  const saveKdsEnabled = async (enabled: boolean) => {
+    if (!isAdmin) return;
+    await saveKitchenSetting('kdsEnabled', enabled, true, '/settings/kds_enabled', {
+      on: t('kdsEnabledOn'),
+      off: t('kdsEnabledOff'),
+    });
+  };
+
+  const saveRequireKitchenDelivered = async (enabled: boolean) => {
+    if (!isAdmin) return;
+    await saveKitchenSetting(
+      'requireKitchenDelivered',
+      enabled,
+      false,
+      '/settings/require_kitchen_delivered_before_settlement',
+    );
+  };
+
+  const saveServerAppEnabled = async (enabled: boolean) => {
+    if (!isAdmin) return;
+    const previous = serverAppEnabledSetting;
+    setServerAppEnabledSetting(enabled);
+    setSavingServerAppEnabled(true);
+    try {
+      await api.put('/settings/server_app_enabled', { value: enabled ? 'true' : 'false' });
+      if (!enabled) setServerAppInfo(null);
+      toast.success(enabled ? t('serverAppEnabledOn') : t('serverAppEnabledOff'));
+    } catch {
+      setServerAppEnabledSetting(previous);
+      toast.error(t('saveFailed'));
+    } finally {
+      setSavingServerAppEnabled(false);
+    }
+  };
+
+  const saveServerAppBillPrintingEnabled = async (enabled: boolean) => {
+    if (!isAdmin) return;
+    const previous = serverAppBillPrintingEnabledSetting;
+    setServerAppBillPrintingEnabledSetting(enabled);
+    setSavingServerAppBillPrintingEnabled(true);
+    try {
+      await api.put('/settings/server_app_bill_printing_enabled', {
+        value: enabled ? 'true' : 'false',
+      });
+      toast.success(
+        enabled ? t('serverAppBillPrintingEnabledOn') : t('serverAppBillPrintingEnabledOff'),
+      );
+    } catch {
+      setServerAppBillPrintingEnabledSetting(previous);
+      toast.error(t('saveFailed'));
+    } finally {
+      setSavingServerAppBillPrintingEnabled(false);
+    }
+  };
+
+  const saveKotPrintingEnabled = async (enabled: boolean) => {
+    if (!isAdmin) return;
+    await saveKitchenSetting(
+      'kotPrintingEnabled',
+      enabled,
+      true,
+      '/settings/kot_printing_enabled',
+      {
+        on: t('kotPrintingEnabledOn'),
+        off: t('kotPrintingEnabledOff'),
+      },
+    );
+  };
+
+  const saveScheduledOrdersEnabled = async (enabled: boolean) => {
+    if (!isAdmin) return;
+    const previous = scheduledOrdersEnabled;
+    setScheduledOrdersEnabled(enabled);
+    setSavingScheduledOrdersEnabled(true);
+    try {
+      await api.put('/settings/scheduled_orders_enabled', {
+        value: enabled ? 'true' : 'false',
+      });
+      toast.success(t('diagnosticsSettingSaved'));
+    } catch {
+      setScheduledOrdersEnabled(previous);
+      toast.error(t('saveFailed'));
+    } finally {
+      setSavingScheduledOrdersEnabled(false);
+    }
+  };
+
+  const saveRefundManagerEnabled = async (enabled: boolean) => {
+    if (!canManageRefundPolicy) return;
+    const previous = refundManagerEnabled;
+    markHydrationTouched('refundManagerEnabled');
+    setRefundManagerEnabled(enabled);
+    setSavingRefundPolicy(true);
+    try {
+      const { data } = await api.put('/settings/refunds', {
+        refund_manager_enabled: enabled,
+      });
+      if (typeof data?.refund_manager_enabled === 'boolean') {
+        setRefundManagerEnabled(data.refund_manager_enabled);
+      }
+      toast.success(t('diagnosticsSettingSaved'));
+    } catch {
+      setRefundManagerEnabled(previous);
+      toast.error(t('saveFailed'));
+    } finally {
+      setSavingRefundPolicy(false);
+    }
+  };
+
+  const saveRefundManagerWindow = async (
+    nextWindow: '30m' | '1h' | '2h' | '4h' | 'same_business_day',
+  ) => {
+    if (!canManageRefundPolicy) return;
+    const previous = refundManagerWindow;
+    markHydrationTouched('refundManagerWindow');
+    setRefundManagerWindow(nextWindow);
+    setSavingRefundPolicy(true);
+    try {
+      const { data } = await api.put('/settings/refunds', {
+        refund_manager_window: nextWindow,
+      });
+      if (
+        data?.refund_manager_window === '30m' ||
+        data?.refund_manager_window === '1h' ||
+        data?.refund_manager_window === '2h' ||
+        data?.refund_manager_window === '4h' ||
+        data?.refund_manager_window === 'same_business_day'
+      ) {
+        setRefundManagerWindow(data.refund_manager_window);
+      }
+      toast.success(t('diagnosticsSettingSaved'));
+    } catch {
+      setRefundManagerWindow(previous);
+      toast.error(t('saveFailed'));
+    } finally {
+      setSavingRefundPolicy(false);
+    }
+  };
+
+  const saveLoyalty = async (silent = false) => {
+    if (!isAdmin) return;
+    setSavingLoyalty(true);
+    try {
+      const parsedRate = Math.min(100, Math.max(0, parseFloat(globalCashbackPercent) || 0));
+      await api.put('/settings/loyalty', {
+        loyalty_enabled: loyaltyEnabled,
+        global_cashback_percent: parsedRate,
+      });
+      setSavedLoyaltyEnabled(loyaltyEnabled);
+      setGlobalCashbackPercent(String(parsedRate));
+      setSavedGlobalCashbackPercent(String(parsedRate));
+      if (!silent) toast.success(t('loyaltySaved'));
+    } catch (err) {
+      if (!silent) toast.error(t('saveFailed'));
+      throw err;
+    } finally {
+      setSavingLoyalty(false);
+    }
+  };
+
+  const applyGlobalRateToProducts = async () => {
+    if (!canManageCatalog) return;
+    setApplyingGlobalRate(true);
+    try {
+      const res = await api.post('/products/loyalty/apply-global-rate');
+      const updated = Number(res.data.updated) || 0;
+      setGlobalRateCandidates(0);
+      toast.success(t('applyGlobalRateDone', { count: updated }));
+    } catch {
+      toast.error(t('saveFailed'));
+    } finally {
+      setApplyingGlobalRate(false);
+    }
+  };
+
+  const saveDiscount = async (silent = false) => {
+    if (!isAdmin) return;
+    setSavingDiscount(true);
+    try {
+      await api.put('/settings/discount', {
+        discount_max_percentage: normalizeDiscountPercentage(discountMaxPct),
+        discount_max_amount: normalizeDiscountAmount(discountMaxAmount),
+        discount_mode: discountMode,
+        discount_requires_approval: discountRequiresApproval,
+      });
+      setSavedDiscountMaxPct(normalizeDiscountPercentage(discountMaxPct));
+      setSavedDiscountMaxAmount(normalizeDiscountAmount(discountMaxAmount));
+      setSavedDiscountMode(discountMode);
+      setSavedDiscountRequiresApproval(discountRequiresApproval);
+      if (!silent) toast.success(t('discountSaved'));
+    } catch (err) {
+      if (!silent) toast.error(t('saveFailed'));
+      throw err;
+    } finally {
+      setSavingDiscount(false);
+    }
+  };
+
+  const saveBusinessInfo = async (silent = false) => {
+    if (!isAdmin) return;
+    const norm = normalizeOptionalPhone(form.businessPhone, form.countryCode || '');
+    if (!norm.valid) {
+      toast.error(t('invalidPhoneFormat'));
+      return;
+    }
+    const normalizedBusinessPhone = norm.e164 ?? '';
+    if (
+      form.instagramHandle !== savedBusiness.instagramHandle &&
+      !isValidInstagramUsername(form.instagramHandle)
+    ) {
+      toast.error(t('invalidInstagramUsername'));
+      return;
+    }
+
+    setSavingBusiness(true);
+    try {
+      const logoChanged =
+        form.receiptLogo !== savedBusiness.receiptLogo ||
+        form.receiptLogoRaster !== savedBusiness.receiptLogoRaster;
+      const enableLogoOnSave = shouldAutoEnableBillShowLogo({
+        logoChanged,
+        receiptLogo: form.receiptLogo,
+        pendingAutoEnable: pendingLogoAutoEnableRef.current,
+        visibilityOverriddenAfterUpload:
+          logoVisibilityOverriddenRef.current ||
+          printingForm.billShowLogo !== savedPrinting.billShowLogo,
+      });
+      const putRes = await api.put('/settings/business', {
+        business_name: form.businessName,
+        timezone: form.timezone,
+        business_day_start_time: form.businessDayStartTime,
+        currency: form.currency,
+        country: form.countryCode,
+        billing_type: form.billingType,
+        service_model: form.serviceModel,
+        tables_required: form.tablesRequired,
+        pos_home_view: form.posHomeView,
+        pos_floor_layout: form.posFloorLayout,
+        tax_registered: form.taxRegistered,
+        tax_registration_number: form.taxRegistrationNumber,
+        business_address: form.businessAddress,
+        business_phone: normalizedBusinessPhone,
+        instagram_handle: form.instagramHandle,
+        currency_display: form.currencyDisplay,
+        number_digits: form.numberDigits,
+        calendar: form.calendar,
+        ...(logoChanged
+          ? {
+              receipt_logo: form.receiptLogo ?? '',
+              receipt_logo_raster: form.receiptLogoRaster ?? '',
+              ...(enableLogoOnSave ? { bill_show_logo: true } : {}),
+            }
+          : {}),
+      });
+      let resolvedTaxIdFormat = putRes.data?.tax_id_format || null;
+      if (savedBusiness.countryCode !== form.countryCode) {
+        const taxSetting = await api.get('/settings/taxes_enabled').catch(() => null);
+        if (taxSetting?.data.setting?.value === 'true') {
+          try {
+            const ensureRes = await api.post('/tax-packs/ensure-country', {
+              country: form.countryCode,
+            });
+            resolvedTaxIdFormat = ensureRes.data?.tax_id_format || null;
+          } catch (error) {
+            const status = (error as { response?: { status?: number } }).response?.status;
+            if (status === 404) {
+              const key = `tax_plugin_request:${form.countryCode}`;
+              const requestSetting = await api.get(`/settings/${key}`).catch(() => null);
+              const clientTicketId = requestSetting?.data.setting?.value || crypto.randomUUID();
+              if (!requestSetting?.data.setting?.value) {
+                await api.put(`/settings/${key}`, { value: clientTicketId });
+              }
+              await api
+                .post('/support-ticket', {
+                  client_ticket_id: clientTicketId,
+                  subject: `Request tax support for ${form.countryCode}`,
+                  event_code: 'tax.country_plugin_unavailable',
+                  message: `The merchant changed country to ${form.countryCode} while taxes were enabled, but no verified country tax plugin is available. Please create and publish it.`,
+                  diagnostics: { country: form.countryCode },
+                })
+                .catch(() => {});
+              await api.put('/settings/taxes_enabled', { value: 'false' }).catch(() => {});
+              toast.error(t('taxSupportUnavailable', { country: form.countryCode }));
+            } else {
+              toast.error(t('countrySavedTaxPluginFailed'));
+            }
+          }
+        }
+      }
+      const resolvedTablesRequired = resolveSavedTablesRequired(
+        putRes.data?.tables_required,
+        form.serviceModel,
+        form.tablesRequired,
+      );
+      const updatedForm = {
+        ...form,
+        businessPhone: normalizedBusinessPhone,
+        tablesRequired: resolvedTablesRequired,
+      };
+      setSavedBusiness(updatedForm);
+      setForm(updatedForm);
+      setTaxIdFormat(resolvedTaxIdFormat);
+      setTaxIdFormatCountryCode(form.countryCode);
+      pendingLogoAutoEnableRef.current = false;
+      logoVisibilityOverriddenRef.current = false;
+      if (enableLogoOnSave) {
+        printingFormRef.current = { ...printingFormRef.current, billShowLogo: true };
+        setPrintingForm((prev) => ({ ...prev, billShowLogo: true }));
+        setSavedPrinting((prev) => ({ ...prev, billShowLogo: true }));
+      }
+      posSettings.hydrateReceiptSettings({
+        tax_registration_number: form.taxRegistrationNumber,
+        business_address: form.businessAddress,
+        business_phone: normalizedBusinessPhone,
+        billing_type: form.billingType,
+        service_model: form.serviceModel,
+        tables_required: resolvedTablesRequired,
+        pos_home_view: form.posHomeView,
+        pos_floor_layout: form.posFloorLayout,
+        receipt_logo: form.receiptLogo || '',
+        receipt_logo_raster: form.receiptLogoRaster || '',
+        ...(enableLogoOnSave ? { bill_show_logo: true } : {}),
+      });
+      updateCurrentTenant({
+        currency: form.currency,
+        timezone: form.timezone,
+        business_day_start_time: form.businessDayStartTime,
+        country: form.countryCode,
+        currency_display: form.currencyDisplay,
+        number_digits: form.numberDigits,
+        calendar: form.calendar,
+      });
+      if (!silent) toast.success(t('storeSaved'));
+    } catch (err: unknown) {
+      const responseData = (err as { response?: { data?: unknown } }).response?.data;
+      const serverError =
+        responseData && typeof responseData === 'object'
+          ? (responseData as {
+              error?: string;
+              tax_id_format?: { pattern: string; description: string };
+            })
+          : null;
+      if (!silent) {
+        const message = serverError?.error || t('saveFailed');
+        toast.error(message);
+      }
+      if (serverError?.tax_id_format) {
+        setTaxIdFormat(serverError.tax_id_format);
+        setTaxIdFormatCountryCode(form.countryCode);
+      }
+      throw err;
+    } finally {
+      setSavingBusiness(false);
+    }
+  };
+
+  const saveOrderNumbering = async (silent = false) => {
+    if (!isAdmin) return;
+    const prefix = orderNumberForm.prefix.trim();
+    if (prefix && !/^[A-Za-z0-9]{0,12}$/.test(prefix)) {
+      toast.error(t('orderNumberPrefixInvalid'));
+      return;
+    }
+    const invoicePrefix = orderNumberForm.invoicePrefix.trim();
+    if (invoicePrefix && !/^[A-Za-z0-9]{0,12}$/.test(invoicePrefix)) {
+      toast.error(t('invoiceNumberPrefixInvalid'));
+      return;
+    }
+    setSavingOrderNumbering(true);
+    try {
+      await api.put('/settings/order-numbering', {
+        order_number_prefix: prefix,
+        order_number_include_date: orderNumberForm.includeDate,
+        order_number_reset_daily: orderNumberForm.resetDaily,
+        invoice_number_prefix: invoicePrefix,
+        invoice_number_include_period: orderNumberForm.invoiceIncludePeriod,
+        invoice_number_reset_period: orderNumberForm.invoiceResetPeriod,
+        invoice_financial_year_start_month: orderNumberForm.invoiceFinancialYearStartMonth,
+        invoice_financial_year_start_day: orderNumberForm.invoiceFinancialYearStartDay,
+      });
+      const saved = {
+        ...orderNumberForm,
+        prefix,
+        invoicePrefix,
+        includeDate: orderNumberForm.includeDate || orderNumberForm.resetDaily,
+        invoiceIncludePeriod:
+          orderNumberForm.invoiceIncludePeriod || orderNumberForm.invoiceResetPeriod !== 'never',
+      };
+      setOrderNumberForm(saved);
+      setSavedOrderNumberForm(saved);
+      if (!silent) toast.success(t('orderNumberingSaved'));
+    } catch (err) {
+      if (!silent) toast.error(t('saveFailed'));
+      throw err;
+    } finally {
+      setSavingOrderNumbering(false);
+    }
+  };
+
+  const resetAllSettings = async () => {
+    resetPrinting();
+    resetBillTemplate();
+    resetCloud();
+    if (isAdmin) {
+      await resetBusiness();
+    } else {
+      setForm(savedBusiness);
+      setLoyaltyEnabled(savedLoyaltyEnabled);
+      setGlobalCashbackPercent(savedGlobalCashbackPercent);
+      setDiscountMaxPct(savedDiscountMaxPct);
+      setDiscountMaxAmount(savedDiscountMaxAmount);
+      setDiscountMode(savedDiscountMode);
+      setDiscountRequiresApproval(savedDiscountRequiresApproval);
+      setOrderNumberForm(savedOrderNumberForm);
+    }
+  };
+
+  const saveAllSettings = async () => {
+    if (!isAdmin && !canManagePrinters && !canManageCloud) return;
+    if (savingAllSettingsInFlight.current) return;
+    savingAllSettingsInFlight.current = true;
+    setSavingAllSettings(true);
+    try {
+      const tabsToHydrate = [
+        ...(isAdmin ? ['store'] : []),
+        ...(isAdmin || canManagePrinters ? ['receipts-printers'] : []),
+        ...(isAdmin ? ['loyalty', 'discounts'] : []),
+        ...(canManageCloud ? ['mobile-access'] : []),
+      ];
+      await Promise.all(
+        tabsToHydrate.map((tab) => {
+          const key = `${currentTenant?.id}:${tab}${tab === 'mobile-access' ? ':status' : ''}`;
+          if (loadedSettingsTabs.current.has(key)) return Promise.resolve();
+          return startSettingsTabLoad(tab, new AbortController(), false);
+        }),
+      );
+      // Hydration updates state asynchronously. Let the next render run the
+      // saves against the hydrated values instead of stale initial defaults.
+      setSaveAllHydrationRun((run) => run + 1);
+    } catch {
+      toast.error(t('allSaveFailed'));
+      savingAllSettingsInFlight.current = false;
+      setSavingAllSettings(false);
+    }
+  };
+
+  useEffect(() => {
+    if (saveAllHydrationRun === 0 || !savingAllSettingsInFlight.current) return;
+    void (async () => {
+      try {
+        if (isAdmin && !normalizeOptionalPhone(form.businessPhone, form.countryCode || '').valid) {
+          toast.error(t('invalidPhoneFormat'));
+          return;
+        }
+        await Promise.all([
+          isAdmin ? saveBusinessInfo(true) : Promise.resolve(),
+          isAdmin ? saveLoyalty(true) : Promise.resolve(),
+          isAdmin ? saveDiscount(true) : Promise.resolve(),
+          canManageCloud ? saveCloud(true) : Promise.resolve(),
+          isAdmin ? saveOrderNumbering(true) : Promise.resolve(),
+        ]);
+        if (canManagePrinters) {
+          await savePrinting(true);
+        }
+        if (isAdmin) {
+          await saveBillTemplate(true);
+        }
+        toast.success(t('allSaved'));
+      } catch {
+        toast.error(t('allSaveFailed'));
+      } finally {
+        savingAllSettingsInFlight.current = false;
+        setSavingAllSettings(false);
+      }
+    })();
+    // This effect intentionally runs once per hydration run, using the state
+    // values produced by the loaders before it starts the writes.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveAllHydrationRun]);
+
+  const adminDirty =
+    isAdmin &&
+    (JSON.stringify(form) !== JSON.stringify(savedBusiness) ||
+      JSON.stringify(billForm) !== JSON.stringify(savedBillForm) ||
+      loyaltyEnabled !== savedLoyaltyEnabled ||
+      globalCashbackPercent !== savedGlobalCashbackPercent ||
+      discountMaxPct !== savedDiscountMaxPct ||
+      discountMaxAmount !== savedDiscountMaxAmount ||
+      discountMode !== savedDiscountMode ||
+      discountRequiresApproval !== savedDiscountRequiresApproval ||
+      JSON.stringify(orderNumberForm) !== JSON.stringify(savedOrderNumberForm));
+  const printingDirty =
+    canManagePrinters &&
+    printingHydrated &&
+    JSON.stringify(printingForm) !== JSON.stringify(savedPrinting);
+  const cloudDirty =
+    canManageCloud && JSON.stringify(cloudSettings) !== JSON.stringify(savedCloudSettings);
+  const hasSaveableDirtyChanges = adminDirty || printingDirty || cloudDirty;
+
+  useEffect(() => {
+    if (!hasSaveableDirtyChanges) return;
+
+    // Block browser reload/close
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    // Block Next.js client-side navigation (clicking links)
+    const handleClick = (e: MouseEvent) => {
+      const target = (e.target as HTMLElement).closest('a');
+      if (
+        target &&
+        target.href &&
+        !target.href.includes(window.location.pathname) &&
+        target.target !== '_blank'
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        setShakeSaveBar(true);
+        setTimeout(() => setShakeSaveBar(false), 500);
+        toast.error(t('unsavedChanges'), { id: 'unsaved-changes-nav' });
+      }
+    };
+    document.addEventListener('click', handleClick, { capture: true });
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      document.removeEventListener('click', handleClick, { capture: true });
+    };
+  }, [hasSaveableDirtyChanges, t]);
+
+  return (
+    <div className="md:h-full md:min-h-0">
+      <Tabs
+        orientation="vertical"
+        value={activeTab}
+        onValueChange={handleSettingsTabChange}
+        className="flex flex-col md:flex-row gap-6 items-start md:h-full md:min-h-0"
+      >
+        {/* Settings sidebar nav */}
+        <div className="w-full md:w-40 md:min-w-[10rem] shrink-0 md:h-full md:min-h-0 md:flex md:flex-col">
+          <div className="flex items-center gap-3 mb-4 shrink-0">
+            <Settings size={28} className="text-brand" />
+            <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
+          </div>
+
+          <div ref={searchContainerRef} className="relative mb-3 shrink-0 z-30 md:me-2">
+            <div className="relative flex items-center">
+              <Search
+                size={15}
+                aria-hidden="true"
+                className="pointer-events-none absolute start-2.5 text-muted-foreground"
+              />
+              <input
+                ref={searchInputRef}
+                type="search"
+                role="combobox"
+                aria-expanded={Boolean(searchQuery.trim() && searchOpen)}
+                aria-controls="settings-search-listbox"
+                aria-activedescendant={activeSearchOptionId}
+                aria-autocomplete="list"
+                aria-label={tCommon('search')}
+                data-testid="settings-search-input"
+                data-tour="settings-search"
+                value={searchQuery}
+                placeholder={`${tCommon('search')}...`}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchOpen(true);
+                  setSelectedSearchIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setSearchOpen(true);
+                    if (searchResults.length > 0) {
+                      shouldScrollSearchOptionRef.current = true;
+                      setSelectedSearchIndex((prev) => (prev + 1) % searchResults.length);
+                    }
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setSearchOpen(true);
+                    if (searchResults.length > 0) {
+                      shouldScrollSearchOptionRef.current = true;
+                      setSelectedSearchIndex(
+                        (prev) => (prev - 1 + searchResults.length) % searchResults.length,
+                      );
+                    }
+                  } else if (e.key === 'Enter') {
+                    if (searchResults.length > 0) {
+                      e.preventDefault();
+                      handleSelectSearchResult(searchResults[activeSearchIndex]);
+                    }
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    if (searchQuery) {
+                      setSearchQuery('');
+                      setSelectedSearchIndex(0);
+                    }
+                    setSearchOpen(false);
+                    searchInputRef.current?.blur();
+                  }
+                }}
+                className="w-full rounded-lg border border-border bg-card ps-8 pe-7 py-1.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand focus:ring-1 focus:ring-brand [&::-webkit-search-cancel-button]:hidden"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  data-testid="settings-search-clear"
+                  aria-label={tCommon('clear')}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedSearchIndex(0);
+                    searchInputRef.current?.focus();
+                  }}
+                  className="absolute end-1.5 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              ) : (
+                <kbd
+                  aria-hidden="true"
+                  className="pointer-events-none absolute end-2 hidden md:inline-flex items-center rounded border border-border bg-muted px-1 text-[10px] font-mono text-muted-foreground"
+                >
+                  /
+                </kbd>
+              )}
+            </div>
+
+            {searchQuery.trim() && searchOpen && (
+              <div
+                ref={searchListboxRef}
+                id="settings-search-listbox"
+                role="listbox"
+                data-testid="settings-search-results"
+                className="absolute start-0 top-full mt-1.5 max-h-96 w-full md:w-80 lg:w-96 overflow-y-auto rounded-xl border border-border bg-card p-1.5 shadow-xl"
+              >
+                {searchResults.length > 0 ? (
+                  searchResults.map((result, idx) => {
+                    const isSelected = idx === activeSearchIndex;
+                    return (
+                      <button
+                        key={result.id}
+                        id={`settings-search-option-${result.id}`}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        data-testid={`settings-search-result-${result.id}`}
+                        onMouseEnter={() => setSelectedSearchIndex(idx)}
+                        onClick={() => handleSelectSearchResult(result)}
+                        className={`flex w-full flex-col gap-1 rounded-lg px-3 py-2 text-start transition-colors ${
+                          isSelected
+                            ? 'bg-brand/10 text-foreground'
+                            : 'hover:bg-muted text-foreground'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-foreground truncate">
+                            {result.title}
+                          </span>
+                          <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            {result.breadcrumb}
+                          </span>
+                        </div>
+                        {result.hint && (
+                          <p className="text-xs text-muted-foreground line-clamp-2">
+                            {result.hint}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })
+                ) : (
+                  <p
+                    data-testid="settings-search-empty"
+                    className="px-3 py-4 text-center text-sm text-muted-foreground"
+                  >
+                    {tCommon('noResults')}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <nav className="flex md:flex-col gap-0.5 overflow-x-auto md:flex-1 md:min-h-0 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain border-b md:border-b-0 md:border-e border-border pb-2 md:pb-0 md:pe-2">
+            {/* General group */}
+            <div className="hidden md:block px-3 pt-3 pb-2 mt-2 mb-1 border-b border-border">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                {t('navGroupGeneral')}
+              </p>
+            </div>
+            <SettingsNavItem
+              label={t('storeDetails')}
+              value="store"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            <SettingsNavItem
+              label={t('tabPrinters')}
+              value="receipts-printers"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            <SettingsNavItem
+              label={t('paymentMethods')}
+              value="payments"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            <SettingsNavItem
+              label={t('tabSounds')}
+              value="sounds"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            {canManageDemoMode && (
+              <SettingsNavItem
+                label={t('tabDemo')}
+                value="demo"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+            {isAdmin && (
+              <SettingsNavItem
+                label={t('tabAppearance')}
+                value="appearance"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+            {canViewTaxConfiguration && (
+              <SettingsNavItem
+                label={t('taxConfiguration')}
+                value="tax"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+
+            {/* Operations group */}
+            <div className="hidden md:block px-3 pt-4 pb-2 mt-3 mb-1 border-b border-border">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                {t('navGroupOperations')}
+              </p>
+            </div>
+            <SettingsNavItem
+              label={t('posWorkflow')}
+              value="pos"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            <SettingsNavItem
+              label={t('kitchenStations')}
+              value="kitchen-stations"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            <SettingsNavItem
+              label={t('tabKds')}
+              value="kds"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            <SettingsNavItem
+              label={t('tablesideOrdering')}
+              value="server-app"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            {/* WhatsApp opt-in lives under Operations because the receive-bill
+                workflow is what the cashier touches every time a customer pays. */}
+            <SettingsNavItem
+              label={t('tabWhatsapp')}
+              value="whatsapp"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            {canManageQrMenu && (
+              <SettingsNavItem
+                label={t('tabQrMenu')}
+                value="qr-menu"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+            {canManageOnlineOrdering && (
+              <SettingsNavItem
+                label={t('tabOnlineOrdering')}
+                value="online-ordering"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+            <SettingsNavItem
+              label={t('tabCounters')}
+              value="counters"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+
+            {/* Customers group */}
+            <div className="hidden md:block px-3 pt-4 pb-2 mt-3 mb-1 border-b border-border">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                {t('navGroupCustomers')}
+              </p>
+            </div>
+            {canImportCustomers && (
+              <SettingsNavItem
+                label={t('navGroupCustomers')}
+                value="customers"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+            <SettingsNavItem
+              label={t('loyalty')}
+              value="loyalty"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            <SettingsNavItem
+              label={t('discounts')}
+              value="discounts"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+
+            {/* Integrations group (formerly "Data") */}
+            {(canManageMobileAccess ||
+              canManageDatabase ||
+              canManageIntegrations ||
+              canManageAi) && (
+              <div className="hidden md:block px-3 pt-4 pb-2 mt-3 mb-1 border-b border-border">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                  {t('navGroupData')}
+                </p>
+              </div>
+            )}
+            {canManageMobileAccess && (
+              <SettingsNavItem
+                label={t('tabMobileAccess')}
+                value="mobile-access"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+            {canManageDatabase && (
+              <SettingsNavItem
+                label={t('tabBackupData')}
+                value="data"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+            {canManageIntegrations && (
+              <SettingsNavItem
+                label={t('tabIntegrations')}
+                value="integrations"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+            {canManageAi && (
+              <SettingsNavItem
+                label={t('tabAi')}
+                value="ai"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+
+            {/* Account group */}
+            <div className="hidden md:block px-3 pt-4 pb-2 mt-3 mb-1 border-b border-border">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                {t('navGroupAccount')}
+              </p>
+            </div>
+            <SettingsNavItem
+              label={t('account')}
+              value="account"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+              attention={
+                isOwner &&
+                (hasStoreAttentionForTenant
+                  ? storeEmailNeedsAttention
+                  : cloudAccountAvailable &&
+                    Boolean(cloudAccount?.email && !cloudAccount?.verified))
+              }
+            />
+            <SettingsNavItem
+              label={t('privacy')}
+              value="privacy"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+              attention={
+                isOwner &&
+                (hasStoreAttentionForTenant
+                  ? storeDeletionNeedsAttention
+                  : cloudDeletionNeedsAction)
+              }
+            />
+            <SettingsNavItem
+              label={t('tabUpdates')}
+              value="updates"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            <SettingsNavItem
+              label={t('tabAbout')}
+              value="about"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+          </nav>
+        </div>
+
+        <div
+          className={`flex-1 min-w-0 md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain pb-8 md:pb-12 ${hasSaveableDirtyChanges ? 'pb-32 md:pb-32' : ''}`}
+        >
+          {!isAdmin && (
+            <p
+              data-testid="settings-read-only-notice"
+              className="mb-5 flex items-start gap-2 rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground"
+            >
+              <Lock size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+              <span>{t('viewOnlyNotice')}</span>
+            </p>
+          )}
+
+          <TabsContent value="store">
+            <GeneralSettingsTab
+              isAdmin={isAdmin}
+              isOwner={canManageDatabase}
+              form={form}
+              setForm={setForm}
+              taxIdFormat={taxIdFormat}
+              taxIdFormatCountryCode={taxIdFormatCountryCode}
+              orderNumberForm={orderNumberForm}
+              setOrderNumberForm={setOrderNumberForm}
+              markHydrationTouched={markHydrationTouched}
+              onRequestCurrencyChange={setCurrencyResetTarget}
+              onLogoUploaded={() => {
+                pendingLogoAutoEnableRef.current = true;
+                logoVisibilityOverriddenRef.current = false;
+              }}
+            />
+          </TabsContent>
+
+          <TabsContent value="payments">
+            <PaymentMethodsSettings
+              isAdmin={isAdmin}
+              canManagePaymentMethods={canManagePaymentMethods}
+            />
+          </TabsContent>
+
+          {isAdmin && (
+            <TabsContent value="appearance">
+              <SettingsTabShell>
+                <div
+                  data-setting-section="appearance-theme"
+                  className="bg-card rounded-xl border border-border p-6"
+                >
+                  <div className="flex items-center gap-2 mb-4">
+                    <SunMoon size={20} className="text-muted-foreground" />
+                    <h2 className="font-semibold text-foreground">{t('themeTitle')}</h2>
+                  </div>
+                  <div className="flex gap-3" role="radiogroup" aria-label={t('themeTitle')}>
+                    {(['light', 'dark', 'system'] as const).map((m) => {
+                      const active = themeMode === m;
+                      const label =
+                        m === 'light'
+                          ? t('themeLight')
+                          : m === 'dark'
+                            ? t('themeDark')
+                            : t('themeSystem');
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={savingTheme}
+                          onClick={() => {
+                            if (!active) saveThemeMode(m);
+                            else clearKdsThemeOverride();
+                          }}
+                          className={`text-start rounded-lg border-2 px-4 py-3 transition flex-1 ${
+                            active
+                              ? 'border-brand bg-brand/5'
+                              : 'border-border hover:border-gray-300 dark:border-border'
+                          } ${savingTheme ? 'opacity-60 cursor-not-allowed' : ''}`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className={`inline-block w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                                active ? 'border-brand' : 'border-gray-300 dark:border-border'
+                              }`}
+                            >
+                              {active && <span className="block w-2 h-2 rounded-full bg-brand" />}
+                            </span>
+                            <span className="font-medium text-foreground">{label}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <AccentThemePicker />
+                </div>
+
+                <div
+                  data-setting-section="orders-layout"
+                  className="bg-card rounded-xl border border-border p-6"
+                >
+                  <div className="flex items-center gap-2 mb-4">
+                    <LayoutPanelTop size={20} className="text-muted-foreground" />
+                    <h2 className="font-semibold text-foreground">{t('ordersLayoutTitle')}</h2>
+                  </div>
+                  <div
+                    className="flex flex-col gap-3"
+                    role="radiogroup"
+                    aria-label={t('ordersLayoutTitle')}
+                  >
+                    {(
+                      [
+                        {
+                          value: 'split',
+                          label: t('ordersLayoutSplit'),
+                          hint: t('ordersLayoutSplitHint'),
+                        },
+                        {
+                          value: 'cards',
+                          label: t('ordersLayoutCards'),
+                          hint: t('ordersLayoutCardsHint'),
+                        },
+                      ] as const
+                    ).map((option) => {
+                      const active = ordersLayout === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => {
+                            if (!active) void saveOrdersLayout(option.value);
+                          }}
+                          className={`text-start rounded-lg border-2 px-4 py-3 transition ${
+                            active
+                              ? 'border-brand bg-brand/5'
+                              : 'border-border hover:border-gray-300 dark:border-border'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className={`inline-block w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                                active ? 'border-brand' : 'border-gray-300 dark:border-border'
+                              }`}
+                            >
+                              {active && <span className="block w-2 h-2 rounded-full bg-brand" />}
+                            </span>
+                            <span className="font-medium text-foreground">{option.label}</span>
+                          </div>
+                          <p className="mt-1 ps-6 text-xs text-muted-foreground">{option.hint}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div
+                  data-setting-section="pos-sorting"
+                  className="bg-card rounded-xl border border-border p-6"
+                >
+                  <div className="flex items-center gap-2 mb-4">
+                    <ArrowUpDown size={20} className="text-muted-foreground" />
+                    <h2 className="font-semibold text-foreground">{t('posSortTitle')}</h2>
+                  </div>
+                  <p className="mb-4 text-xs text-muted-foreground">{t('posSortHint')}</p>
+                  <div className="flex flex-col gap-4">
+                    <label className="flex items-center justify-between gap-4 text-sm text-foreground">
+                      {t('posCategorySortLabel')}
+                      <select
+                        value={categorySort}
+                        disabled={!isAdmin}
+                        onChange={(e) =>
+                          void savePosSort(
+                            'pos_category_sort',
+                            e.target.value as typeof categorySort,
+                          )
+                        }
+                        className="w-56 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
+                      >
+                        {POS_CATEGORY_SORTS.map((option) => (
+                          <option key={option} value={option}>
+                            {t(
+                              `posSort_${option}` as
+                                | 'posSort_saved'
+                                | 'posSort_name'
+                                | 'posSort_price_asc'
+                                | 'posSort_price_desc',
+                            )}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex items-center justify-between gap-4 text-sm text-foreground">
+                      {t('posItemSortLabel')}
+                      <select
+                        value={itemSort}
+                        disabled={!isAdmin}
+                        onChange={(e) =>
+                          void savePosSort('pos_item_sort', e.target.value as typeof itemSort)
+                        }
+                        className="w-56 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
+                      >
+                        {POS_ITEM_SORTS.map((option) => (
+                          <option key={option} value={option}>
+                            {t(
+                              `posSort_${option}` as
+                                | 'posSort_saved'
+                                | 'posSort_name'
+                                | 'posSort_price_asc'
+                                | 'posSort_price_desc',
+                            )}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              </SettingsTabShell>
+            </TabsContent>
+          )}
+
+          {canViewTaxConfiguration && (
+            <TabsContent value="tax">
+              <TaxConfigurationPanel
+                isOwner={canManageTaxPacks}
+                canManageSettings={isAdmin}
+                canManageTaxConfiguration={canManageTaxConfiguration}
+              />
+            </TabsContent>
+          )}
+
+          <TabsContent value="pos">
+            <SettingsTabShell>
+              {/* POS Display */}
+              <div
+                data-setting-section="pos-display"
+                className="bg-card rounded-xl border border-border p-6"
+              >
+                <div className="flex items-center gap-2 mb-4">
+                  <Monitor size={20} className="text-muted-foreground" />
+                  <h2 className="font-semibold text-foreground">{t('posDisplay')}</h2>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-foreground">{t('showProductImages')}</p>
+                    <p className="text-sm text-muted-foreground">{t('showProductImagesHint')}</p>
+                  </div>
+                  <Toggle
+                    value={posSettings.showProductImages}
+                    label={t('showProductImages')}
+                    disabled={!isAdmin}
+                    onChange={(v) => {
+                      if (!isAdmin) return;
+                      posSettings.setShowProductImages(v);
+                      toast.success(v ? t('productImagesEnabled') : t('productImagesDisabled'), {
+                        id: 'pos-local',
+                      });
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* POS Workflow */}
+              <div
+                data-setting-section="pos-workflow"
+                className="bg-card rounded-xl border border-border p-6"
+              >
+                <div className="flex items-center gap-2 mb-4">
+                  <Users size={20} className="text-muted-foreground" />
+                  <h2 className="font-semibold text-foreground">{t('posWorkflow')}</h2>
+                </div>
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-foreground">{t('customerMandatory')}</p>
+                      <p className="text-sm text-muted-foreground">{t('customerMandatoryHint')}</p>
+                    </div>
+                    <Toggle
+                      value={posSettings.customerMandatory}
+                      label={t('customerMandatory')}
+                      disabled={!isAdmin}
+                      onChange={(v) => {
+                        if (!isAdmin) return;
+                        posSettings.setCustomerMandatory(v);
+                        toast.success(
+                          v ? t('customerMandatoryEnabled') : t('customerMandatoryDisabled'),
+                          { id: 'pos-local' },
+                        );
+                      }}
+                    />
+                  </div>
+                  <p className="text-sm text-muted-foreground">{t('phoneDigitsDerived')}</p>
+                  <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-foreground">{t('enforcePhoneLength')}</p>
+                      <p className="text-sm text-muted-foreground">{t('enforcePhoneLengthHint')}</p>
+                    </div>
+                    <Toggle
+                      value={posSettings.enforcePhoneLength}
+                      label={t('enforcePhoneLength')}
+                      disabled={!isAdmin}
+                      onChange={(v) => {
+                        if (!isAdmin) return;
+                        posSettings.setEnforcePhoneLength(v);
+                        toast.success(
+                          v ? t('enforcePhoneLengthEnabled') : t('enforcePhoneLengthDisabled'),
+                          { id: 'pos-local' },
+                        );
+                      }}
+                    />
+                  </div>
+                  <div
+                    data-setting-section="pos-auto-lock"
+                    className="flex items-center justify-between gap-4 pt-2 border-t border-border rounded-lg"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-foreground">{t('autoLockLabel')}</p>
+                      <p className="text-sm text-muted-foreground">{t('autoLockHint')}</p>
+                    </div>
+                    <select
+                      data-testid="setting-auto-lock-minutes"
+                      aria-label={t('autoLockLabel')}
+                      value={String(posSettings.autoLockMinutes)}
+                      disabled={!isAdmin}
+                      onChange={(e) => {
+                        const prev = posSettings.autoLockMinutes;
+                        const next = normalizeAutoLockMinutesValue(e.target.value);
+                        const saveGen = ++autoLockSaveGenRef.current;
+                        posSettings.setAutoLockMinutes(next);
+                        void api
+                          .put('/settings/auto_lock_minutes', { value: String(next) })
+                          .catch(() => {
+                            if (autoLockSaveGenRef.current === saveGen) {
+                              posSettings.setAutoLockMinutes(prev);
+                            }
+                            toast.error(t('saveFailed'));
+                          });
+                      }}
+                      className="w-40 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
+                    >
+                      <option value="0">{t('autoLockOff')}</option>
+                      {([1, 5, 15, 30] as const).map((mins) => (
+                        <option key={mins} value={String(mins)}>
+                          {t('autoLockMinutesOption', { count: mins })}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div
+                    data-setting-section="pos-scheduled-orders"
+                    className="flex items-center justify-between pt-3 border-t border-border rounded-lg"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-foreground">
+                        {tPos('scheduledOrdersTitle')}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {tPos('scheduleOrderToggle')}
+                      </p>
+                    </div>
+                    <Toggle
+                      value={scheduledOrdersEnabled}
+                      onChange={(val) => void saveScheduledOrdersEnabled(val)}
+                      label={tPos('scheduledOrdersTitle')}
+                      disabled={!isAdmin || savingScheduledOrdersEnabled}
+                      dataTestId="setting-scheduled-orders-enabled"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-card rounded-xl border border-border p-6 space-y-5">
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">
+                    {t('refundPolicyTitle')}
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">{t('refundPolicyHint')}</p>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-foreground">
+                        {t('refundManagerEnabled')}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {t('refundManagerEnabledHint')}
+                      </p>
+                    </div>
+                    <Toggle
+                      value={refundManagerEnabled}
+                      onChange={(val) => void saveRefundManagerEnabled(val)}
+                      label={t('refundManagerEnabled')}
+                      disabled={
+                        !canManageRefundPolicy || !refundPolicyHydrated || savingRefundPolicy
+                      }
+                      dataTestId="setting-refund-manager-enabled"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between pt-3 border-t border-border">
+                    <div>
+                      <p className="text-sm font-medium text-foreground">
+                        {t('refundManagerWindow')}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {t('refundManagerWindowHint')}
+                      </p>
+                    </div>
+                    <select
+                      aria-label={t('refundManagerWindow')}
+                      data-testid="setting-refund-manager-window"
+                      disabled={
+                        !canManageRefundPolicy ||
+                        !refundPolicyHydrated ||
+                        !refundManagerEnabled ||
+                        savingRefundPolicy
+                      }
+                      value={refundManagerWindow}
+                      onChange={(e) =>
+                        void saveRefundManagerWindow(
+                          e.target.value as '30m' | '1h' | '2h' | '4h' | 'same_business_day',
+                        )
+                      }
+                      className="w-48 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card disabled:opacity-50"
+                    >
+                      <option value="30m">{t('refundWindow30m')}</option>
+                      <option value="1h">{t('refundWindow1h')}</option>
+                      <option value="2h">{t('refundWindow2h')}</option>
+                      <option value="4h">{t('refundWindow4h')}</option>
+                      <option value="same_business_day">{t('refundWindowSameDay')}</option>
+                    </select>
+                  </div>
+
+                  <p className="text-xs text-muted-foreground pt-3 border-t border-border">
+                    {t('refundOwnerUnlimitedNote')}
+                  </p>
+                </div>
+              </div>
+
+              <ChargesSettingsCard canManage={isAdmin} />
+
+              <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 rounded-xl p-4 text-sm text-blue-800 dark:text-blue-300">
+                <strong>{t('howItWorks')}</strong> {t('howItWorksBody')}
+              </div>
+
+              {/* Add a cashier — pair another device onto the same POS over the local network */}
+              <div
+                data-setting-section="pos-pairing"
+                className="bg-card rounded-xl border border-border p-6"
+              >
+                <div className="flex items-center gap-2 mb-4">
+                  <Smartphone size={20} className="text-muted-foreground" />
+                  <h2 className="font-semibold text-foreground">{t('posPairing')}</h2>
+                </div>
+                <p className="text-sm text-muted-foreground mb-5">{t('posPairingHint')}</p>
+
+                {posInfoLoading && (
+                  <div className="flex items-center justify-center py-10">
+                    <div className="w-6 h-6 border-2 border-brand border-t-transparent rounded-full animate-spin" />
+                  </div>
+                )}
+
+                {posInfo && !posInfoLoading && (
+                  <div className="flex flex-col gap-6 w-full">
+                    {posInfo.ips_data && posInfo.ips_data.length > 0 ? (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+                          {posInfo.ips_data.map(
+                            (
+                              ipInfo: { ip: string; url: string; qr_data: string | null },
+                              idx: number,
+                            ) => (
+                              <div
+                                key={idx}
+                                className="flex flex-col items-center p-4 bg-muted border border-border rounded-lg"
+                              >
+                                <div className="w-full mb-3">
+                                  <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                                    <span>
+                                      {ipInfo.ip.startsWith('100.')
+                                        ? t('vpnMeshNetwork')
+                                        : t('localNetwork')}
+                                    </span>
+                                    <TooltipProvider>
+                                      <Tooltip>
+                                        <TooltipTrigger asChild>
+                                          <button
+                                            type="button"
+                                            aria-label={
+                                              ipInfo.ip.startsWith('100.')
+                                                ? t('vpnMeshNetwork')
+                                                : t('localNetwork')
+                                            }
+                                            className="rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                                          >
+                                            <Info size={14} aria-hidden="true" />
+                                          </button>
+                                        </TooltipTrigger>
+                                        <TooltipContent className="max-w-xs text-center">
+                                          {ipInfo.ip.startsWith('100.')
+                                            ? t('vpnMeshNetworkHint')
+                                            : t('localNetworkHint')}
+                                        </TooltipContent>
+                                      </Tooltip>
+                                    </TooltipProvider>
+                                  </div>
+                                  <p className="mt-1 text-[11px] text-muted-foreground text-center">
+                                    {ipInfo.ip.startsWith('100.')
+                                      ? t('vpnMeshNetworkHint')
+                                      : t('localNetworkHint')}
+                                  </p>
+                                </div>
+                                {ipInfo.qr_data ? (
+                                  <img
+                                    src={ipInfo.qr_data}
+                                    alt={`QR Code for ${ipInfo.ip}`}
+                                    className="w-40 h-40 rounded-lg mb-3 bg-card p-2 border border-border"
+                                  />
+                                ) : (
+                                  <div className="w-40 h-40 bg-muted rounded-lg flex items-center justify-center mb-3">
+                                    <QrCode size={40} className="text-muted-foreground" />
+                                  </div>
+                                )}
+                                <Ltr
+                                  as="a"
+                                  href={ipInfo.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs font-mono text-brand hover:underline break-all text-center"
+                                >
+                                  {ipInfo.url}
+                                </Ltr>
+                              </div>
+                            ),
+                          )}
+                        </div>
+                        <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 rounded-lg p-4">
+                          <div className="flex items-start gap-3">
+                            <div className="flex-1">
+                              <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 uppercase tracking-wide mb-1">
+                                {t('appleDevices')}
+                              </p>
+                              <Ltr
+                                as="a"
+                                href={posInfo.mdns_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block font-mono text-sm text-blue-600 dark:text-blue-400 break-all hover:underline"
+                              >
+                                {posInfo.mdns_url}
+                              </Ltr>
+                              <p className="text-xs text-blue-600 dark:text-blue-400 mt-2">
+                                {t('appleDevicesHint')}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row gap-6 items-start">
+                        <div className="shrink-0">
+                          {posInfo.qr_data_url ? (
+                            <img
+                              src={posInfo.qr_data_url}
+                              alt={t('posQrAlt')}
+                              className="w-48 h-48 rounded-xl border border-border"
+                            />
+                          ) : (
+                            <div className="w-48 h-48 rounded-xl border border-border flex items-center justify-center text-muted-foreground">
+                              <QrCode size={48} />
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex-1 space-y-4">
+                          <div>
+                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                              {t('directIp')}
+                            </p>
+                            <Ltr
+                              as="a"
+                              href={posInfo.ip_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block font-mono text-sm text-brand break-all hover:underline"
+                            >
+                              {posInfo.ip_url}
+                            </Ltr>
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                              {t('mdnsAlwaysStable')}
+                            </p>
+                            <Ltr
+                              as="a"
+                              href={posInfo.mdns_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block font-mono text-sm text-foreground break-all hover:underline"
+                            >
+                              {posInfo.mdns_url}
+                            </Ltr>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex justify-end border-t border-border pt-4">
+                      <button
+                        onClick={fetchPosInfo}
+                        disabled={posInfoLoading}
+                        className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+                      >
+                        <RefreshCw size={14} className={posInfoLoading ? 'animate-spin' : ''} />
+                        {t('refreshUrls')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!posInfo && !posInfoLoading && (
+                  <>
+                    <p className="text-sm text-muted-foreground mb-3">{t('posLoadHint')}</p>
+                    <button
+                      onClick={fetchPosInfo}
+                      className="px-4 py-2 text-sm bg-brand text-white rounded-lg hover:opacity-90 font-medium"
+                    >
+                      {t('loadPosInfo')}
+                    </button>
+                  </>
+                )}
+              </div>
+            </SettingsTabShell>
+          </TabsContent>
+
+          <TabsContent value="kitchen-stations">
+            <SettingsTabShell>
+              <div
+                data-setting-section="kitchen-stations"
+                className="bg-card rounded-xl border border-border p-6"
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <ChefHat size={20} className="text-muted-foreground" />
+                    <h2 className="font-semibold text-foreground">{t('kitchenStations')}</h2>
+                  </div>
+                  <ArchivedButton
+                    entities={['kitchen_station']}
+                    onChanged={() => void fetchStations()}
+                  />
+                  {canManageKitchenStations && (
+                    <button
+                      onClick={openAddStation}
+                      className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-brand text-white rounded-lg hover:opacity-90 font-medium"
+                    >
+                      <Plus size={14} />
+                      {t('addStation')}
+                    </button>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground mb-5">{t('kitchenStationsHint')}</p>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between p-3 border border-dashed border-border rounded-lg bg-muted/30">
+                    <div className="min-w-0">
+                      <p className="font-medium text-foreground">
+                        {t('default').toUpperCase()} →{' '}
+                        {defaultKitchenPrinter?.name || t('stationNoPrinterConfigured')}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {defaultStationCategories.length > 0
+                          ? defaultStationCategories.map((category) => category.name).join(', ')
+                          : t('stationNoDefaultCategories')}
+                      </p>
+                    </div>
+                  </div>
+
+                  {stations.length === 0 ? (
+                    <p className="text-sm text-muted-foreground py-4 text-center">
+                      {t('noStationsYet')}
+                    </p>
+                  ) : (
+                    <>
+                      {stations.map((station) => {
+                        const categoryIds = stationCategoryIdsByStation.get(station.id) || [];
+                        const categoryNames = categoryIds
+                          .map((id) => stationCategories.find((c) => c.id === id)?.name)
+                          .filter(Boolean);
+                        const printer = hwPrinters.find((p) => p.id === station.printer_id);
+                        const chefs = (stationUsersByStation[station.id] || []).filter(
+                          (u) => u.role === 'chef',
+                        );
+                        return (
+                          <div
+                            key={station.id}
+                            className="flex items-center justify-between p-3 border border-border rounded-lg"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-medium text-foreground">{station.name}</p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                {categoryNames.length > 0
+                                  ? categoryNames.join(', ')
+                                  : t('stationNoCategories')}
+                                {' · '}
+                                {printer ? printer.name : t('stationNoPrinter')}
+                                {' · '}
+                                {chefs.length > 0
+                                  ? chefs.map((chef) => chef.name).join(', ')
+                                  : t('stationNoChef')}
+                              </p>
+                            </div>
+                            {canManageKitchenStations && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  onClick={() => openEditStation(station)}
+                                  className="px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded"
+                                >
+                                  {tCommon('edit')}
+                                </button>
+                                <button
+                                  onClick={() => deleteStation(station.id)}
+                                  className="p-1.5 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </>
+                  )}
+                </div>
+
+                {canManageKitchenStations && showStationForm && (
+                  <Dialog open={showStationForm} onOpenChange={setShowStationForm}>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>
+                          {editingStationId ? t('editStation') : t('addStation')}
+                        </DialogTitle>
+                        <DialogDescription>{t('stationFormHint')}</DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4 py-2">
+                        <div>
+                          <label className="block text-sm font-medium text-foreground mb-1">
+                            {t('stationName')}
+                          </label>
+                          <input
+                            type="text"
+                            value={stationForm.name}
+                            onChange={(e) =>
+                              setStationForm((f) => ({ ...f, name: e.target.value }))
+                            }
+                            placeholder={t('stationNamePlaceholder')}
+                            className="w-full px-3 py-2 border border-border rounded-lg text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <label className="block text-sm font-medium text-foreground">
+                              {t('stationCategories')}
+                            </label>
+                            {stationForm.category_ids.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setStationForm((f) => ({ ...f, category_ids: [] }))}
+                                className="text-xs font-medium text-brand hover:underline"
+                              >
+                                {tCommon('clear')}
+                              </button>
+                            )}
+                          </div>
+                          <div className="mb-2">
+                            <label
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-full text-xs cursor-pointer transition-colors ${
+                                stationForm.category_ids.length === 0
+                                  ? 'border-brand/50 bg-brand/5 text-foreground font-medium hover:bg-brand/10'
+                                  : 'border-border text-muted-foreground hover:bg-muted'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={stationForm.category_ids.length === 0}
+                                onChange={() => setStationForm((f) => ({ ...f, category_ids: [] }))}
+                                className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
+                              />
+                              {t('stationNoCategories')}
+                            </label>
+                          </div>
+                          {stationCategories.length === 0 ? (
+                            <p className="text-xs text-muted-foreground">{t('noCategoriesYet')}</p>
+                          ) : (
+                            <div className="space-y-3 max-h-56 overflow-y-auto pe-1">
+                              <div>
+                                <p className="text-xs font-medium text-foreground mb-1.5">
+                                  {t('stationSelectedCategories')}
+                                </p>
+                                {selectedStationCategories.length > 0 ? (
+                                  <div className="flex flex-wrap gap-2">
+                                    {selectedStationCategories.map((cat) => (
+                                      <label
+                                        key={cat.id}
+                                        className="flex items-center gap-1.5 px-2.5 py-1 border border-brand/50 bg-brand/5 rounded-full text-xs cursor-pointer hover:bg-brand/10"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={stationForm.category_ids.includes(cat.id)}
+                                          onChange={() =>
+                                            toggleStationFormValue('category_ids', cat.id)
+                                          }
+                                          className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
+                                        />
+                                        {cat.name}
+                                      </label>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <p className="text-xs text-muted-foreground">
+                                    {t('stationNoCategories')}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div>
+                                <p className="text-xs font-medium text-foreground mb-1.5">
+                                  {t('stationAvailableCategories')}
+                                </p>
+                                {availableStationCategories.length > 0 ? (
+                                  <div className="flex flex-wrap gap-2">
+                                    {availableStationCategories.map((cat) => (
+                                      <label
+                                        key={cat.id}
+                                        className="flex items-center gap-1.5 px-2.5 py-1 border border-border rounded-full text-xs cursor-pointer hover:bg-muted"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={stationForm.category_ids.includes(cat.id)}
+                                          onChange={() =>
+                                            toggleStationFormValue('category_ids', cat.id)
+                                          }
+                                          className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
+                                        />
+                                        {cat.name}
+                                      </label>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <p className="text-xs text-muted-foreground">
+                                    {t('stationNoAvailableCategories')}
+                                  </p>
+                                )}
+                              </div>
+
+                              {categoriesAssignedElsewhere.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-medium text-muted-foreground mb-1.5">
+                                    {t('stationAssignedCategories')}
+                                  </p>
+                                  <div className="flex flex-wrap gap-2">
+                                    {categoriesAssignedElsewhere.map((cat) => (
+                                      <label
+                                        key={cat.id}
+                                        className="flex items-center gap-1.5 px-2.5 py-1 border border-border rounded-full text-xs cursor-pointer hover:bg-muted"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={stationForm.category_ids.includes(cat.id)}
+                                          onChange={() =>
+                                            toggleStationFormValue('category_ids', cat.id)
+                                          }
+                                          className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
+                                        />
+                                        {cat.name} ·{' '}
+                                        {(stationsByCategoryId.get(cat.id) || [])
+                                          .filter((station) => station.id !== editingStationId)
+                                          .map((station) => station.name)
+                                          .join(', ')}
+                                      </label>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-foreground mb-1">
+                            {t('stationPrinter')}
+                          </label>
+                          <select
+                            value={stationForm.printer_id}
+                            onChange={(e) =>
+                              setStationForm((f) => ({ ...f, printer_id: e.target.value }))
+                            }
+                            className="w-full px-3 py-2 border border-border rounded-lg text-sm bg-card"
+                          >
+                            <option value="">{t('stationUseDefaultPrinter')}</option>
+                            {hwPrinters.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-foreground mb-1">
+                            {t('stationChef')}
+                          </label>
+                          <div
+                            className={`flex flex-wrap gap-2 rounded-lg border border-border p-2 ${!kdsEnabledSetting || kdsSettingTenantId !== currentTenant?.id ? 'opacity-60' : ''}`}
+                          >
+                            {stationStaff.map((chef) => (
+                              <label
+                                key={chef.id}
+                                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs hover:bg-muted"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={stationForm.chef_user_ids.includes(chef.id)}
+                                  onChange={() =>
+                                    setStationForm((current) => ({
+                                      ...current,
+                                      chef_user_ids: current.chef_user_ids.includes(chef.id)
+                                        ? current.chef_user_ids.filter((id) => id !== chef.id)
+                                        : [...current.chef_user_ids, chef.id],
+                                    }))
+                                  }
+                                  disabled={
+                                    !kdsEnabledSetting || kdsSettingTenantId !== currentTenant?.id
+                                  }
+                                  className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
+                                />
+                                {chef.name}
+                              </label>
+                            ))}
+                            {stationStaff.length === 0 && (
+                              <p className="text-xs text-muted-foreground">{t('noChefsYet')}</p>
+                            )}
+                          </div>
+                          {!kdsEnabledSetting || kdsSettingTenantId !== currentTenant?.id ? (
+                            <p className="text-xs text-muted-foreground mt-1">
+                              {t('stationChefRequiresKds')}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button variant="outline" onClick={() => setShowStationForm(false)}>
+                          {tCommon('cancel')}
+                        </Button>
+                        <Button onClick={saveStation} disabled={savingStation}>
+                          {savingStation ? tCommon('saving') : tCommon('save')}
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
+                )}
+              </div>
+            </SettingsTabShell>
+          </TabsContent>
+
+          {/* Kitchen Display — own tab under Operations */}
+          <TabsContent value="qr-menu">
+            <QrMenuSettingsTab
+              canConnectDrive={canManageGoogleDrive}
+              connectingDrive={connectingGoogleDrive}
+              onConnectDrive={connectGoogleDrive}
+            />
+          </TabsContent>
+
+          <TabsContent value="counters">
+            <CountersSettingsTab isOwner={canManageCounters} />
+          </TabsContent>
+
+          <TabsContent value="kds">
+            <SettingsTabShell>
+              {/* Kitchen Display System enable toggle */}
+              <div
+                data-setting-section="kds-enable"
+                className="bg-card rounded-xl border border-border p-6"
+              >
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-foreground">{t('kdsEnabledToggle')}</p>
+                    <p className="text-sm text-muted-foreground">{t('kdsEnabledToggleHint')}</p>
+                  </div>
+                  <Toggle
+                    value={kdsEnabledSetting}
+                    label={t('kdsEnabledToggle')}
+                    disabled={!isAdmin}
+                    onChange={(v) => {
+                      if (!isAdmin) return;
+                      void saveKdsEnabled(v);
+                    }}
+                  />
+                </div>
+                {!kdsEnabledSetting && !kotPrintingEnabledSetting && (
+                  <div className="mt-4 flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 rounded-lg">
+                    <AlertTriangle
+                      size={16}
+                      className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                    />
+                    <p className="text-xs text-amber-800 dark:text-amber-300">
+                      {t('kitchenWorkflowBothOffNote')}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div
+                data-setting-section="kds-require-delivered"
+                className="bg-card rounded-xl border border-border p-6"
+              >
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-foreground">
+                      {t('requireKitchenDeliveredToggle')}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {t('requireKitchenDeliveredHint')}
+                    </p>
+                  </div>
+                  <Toggle
+                    value={requireKitchenDeliveredSetting}
+                    label={t('requireKitchenDeliveredToggle')}
+                    disabled={!isAdmin}
+                    onChange={(value) => {
+                      if (!isAdmin) return;
+                      void saveRequireKitchenDelivered(value);
+                    }}
+                  />
+                </div>
+              </div>
+
+              {!kdsEnabledSetting && (
+                <p
+                  data-setting-section="kds-pairing"
+                  className="text-sm text-muted-foreground italic rounded-lg"
+                >
+                  {t('kdsPairingHiddenHint')}
+                </p>
+              )}
+
+              {kdsEnabledSetting && (
+                <div
+                  data-setting-section="kds-pairing"
+                  className="bg-card rounded-xl border border-border p-6"
+                >
+                  <div className="flex items-center gap-2 mb-4">
+                    <ChefHat size={20} className="text-muted-foreground" />
+                    <h2 className="font-semibold text-foreground">{t('kds')}</h2>
+                  </div>
+                  <p className="text-sm text-muted-foreground mb-5">{t('kdsPairingHint')}</p>
+
+                  {kdsInfoLoading && (
+                    <div className="flex items-center justify-center py-10">
+                      <div className="w-6 h-6 border-2 border-brand border-t-transparent rounded-full animate-spin" />
+                    </div>
+                  )}
+
+                  {kdsInfo && !kdsInfoLoading && (
+                    <div className="flex flex-col gap-6 w-full">
+                      {kdsInfo.ips_data && kdsInfo.ips_data.length > 0 ? (
+                        <>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+                            {kdsInfo.ips_data.map(
+                              (
+                                ipInfo: { ip: string; url: string; qr_data: string | null },
+                                idx: number,
+                              ) => (
+                                <div
+                                  key={idx}
+                                  className="flex flex-col items-center p-4 bg-muted border border-border rounded-lg"
+                                >
+                                  <div className="w-full mb-3">
+                                    <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                                      <span>
+                                        {ipInfo.ip.startsWith('100.')
+                                          ? t('vpnMeshNetwork')
+                                          : t('localNetwork')}
+                                      </span>
+                                      <TooltipProvider>
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <button
+                                              type="button"
+                                              aria-label={
+                                                ipInfo.ip.startsWith('100.')
+                                                  ? t('vpnMeshNetwork')
+                                                  : t('localNetwork')
+                                              }
+                                              className="rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                                            >
+                                              <Info size={14} aria-hidden="true" />
+                                            </button>
+                                          </TooltipTrigger>
+                                          <TooltipContent className="max-w-xs text-center">
+                                            {ipInfo.ip.startsWith('100.')
+                                              ? t('vpnMeshNetworkHint')
+                                              : t('localNetworkHint')}
+                                          </TooltipContent>
+                                        </Tooltip>
+                                      </TooltipProvider>
+                                    </div>
+                                    <p className="mt-1 text-[11px] text-muted-foreground text-center">
+                                      {ipInfo.ip.startsWith('100.')
+                                        ? t('vpnMeshNetworkHint')
+                                        : t('localNetworkHint')}
+                                    </p>
+                                  </div>
+                                  {ipInfo.qr_data ? (
+                                    <img
+                                      src={ipInfo.qr_data}
+                                      alt={`QR Code for ${ipInfo.ip}`}
+                                      className="w-40 h-40 rounded-lg mb-3 bg-card p-2 border border-border"
+                                    />
+                                  ) : (
+                                    <div className="w-40 h-40 bg-muted rounded-lg flex items-center justify-center mb-3">
+                                      <QrCode size={40} className="text-muted-foreground" />
+                                    </div>
+                                  )}
+                                  <Ltr
+                                    as="a"
+                                    href={ipInfo.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs font-mono text-brand hover:underline break-all text-center"
+                                  >
+                                    {ipInfo.url}
+                                  </Ltr>
+                                </div>
+                              ),
+                            )}
+                          </div>
+                          <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 rounded-lg p-4">
+                            <div className="flex items-start gap-3">
+                              <div className="flex-1">
+                                <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 uppercase tracking-wide mb-1">
+                                  {t('appleDevices')}
+                                </p>
+                                <Ltr
+                                  as="a"
+                                  href={kdsInfo.mdns_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="block font-mono text-sm text-blue-600 dark:text-blue-400 break-all hover:underline"
+                                >
+                                  {kdsInfo.mdns_url}
+                                </Ltr>
+                                <p className="text-xs text-blue-600 dark:text-blue-400 mt-2">
+                                  {t('appleDevicesHint')}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex flex-col sm:flex-row gap-6 items-start">
+                          <div className="shrink-0">
+                            {kdsInfo.qr_data_url ? (
+                              <img
+                                src={kdsInfo.qr_data_url}
+                                alt={t('kdsQrAlt')}
+                                className="w-48 h-48 rounded-xl border border-border"
+                              />
+                            ) : (
+                              <div className="w-48 h-48 rounded-xl border border-border flex items-center justify-center text-muted-foreground">
+                                <QrCode size={48} />
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex-1 space-y-4">
+                            <div>
+                              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                                {t('directIp')}
+                              </p>
+                              <Ltr
+                                as="a"
+                                href={kdsInfo.ip_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block font-mono text-sm text-brand break-all hover:underline"
+                              >
+                                {kdsInfo.ip_url}
+                              </Ltr>
+                            </div>
+                            <div>
+                              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                                {t('mdnsAlwaysStable')}
+                              </p>
+                              <Ltr
+                                as="a"
+                                href={kdsInfo.mdns_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block font-mono text-sm text-foreground break-all hover:underline"
+                              >
+                                {kdsInfo.mdns_url}
+                              </Ltr>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex justify-end border-t border-border pt-4">
+                        <button
+                          onClick={() => {
+                            void fetchKdsInfo();
+                          }}
+                          disabled={kdsInfoLoading}
+                          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+                        >
+                          <RefreshCw size={14} className={kdsInfoLoading ? 'animate-spin' : ''} />
+                          {t('refreshUrls')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {!kdsInfo && !kdsInfoLoading && (
+                    <>
+                      <p className="text-sm text-muted-foreground mb-3">{t('kdsLoadHint')}</p>
+                      <button
+                        onClick={() => {
+                          void fetchKdsInfo();
+                        }}
+                        className="px-4 py-2 text-sm bg-brand text-white rounded-lg hover:opacity-90 font-medium"
+                      >
+                        {t('loadKdsInfo')}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
+              <KdsDefaultViewCard canManage={canManageKdsView} />
+              <CustomerDisplayCard canManage={isAdmin} />
+            </SettingsTabShell>
+          </TabsContent>
+
+          <TabsContent value="server-app">
+            <SettingsTabShell>
+              <SecureNetworkCard canManage={isAdmin} />
+
+              <div
+                data-setting-section="server-app-enable"
+                className="bg-card rounded-xl border border-border p-6"
+              >
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-foreground">{t('serverApp')}</p>
+                    <p className="text-sm text-muted-foreground">{t('serverAppEnabledHint')}</p>
+                  </div>
+                  <Toggle
+                    value={serverAppEnabledSetting}
+                    label={t('serverApp')}
+                    disabled={!isAdmin || savingServerAppEnabled}
+                    onChange={(v) => {
+                      if (!isAdmin || savingServerAppEnabled) return;
+                      void saveServerAppEnabled(v);
+                    }}
+                  />
+                </div>
+              </div>
+
+              {!serverAppEnabledSetting && (
+                <p
+                  data-setting-section="server-app-pairing"
+                  className="text-sm text-muted-foreground italic rounded-lg"
+                >
+                  {t('serverAppPairingHiddenHint')}
+                </p>
+              )}
+
+              {serverAppEnabledSetting && (
+                <div
+                  data-setting-section="server-app-printing"
+                  className="bg-card rounded-xl border border-border p-6"
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-foreground">{t('serverAppBillPrinting')}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {t('serverAppBillPrintingHint')}
+                      </p>
+                    </div>
+                    <Toggle
+                      value={serverAppBillPrintingEnabledSetting}
+                      label={t('serverAppBillPrinting')}
+                      disabled={!isAdmin || savingServerAppBillPrintingEnabled}
+                      onChange={(v) => {
+                        if (!isAdmin || savingServerAppBillPrintingEnabled) return;
+                        void saveServerAppBillPrintingEnabled(v);
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {serverAppEnabledSetting && (
+                <div
+                  data-setting-section="server-app-pairing"
+                  className="bg-card rounded-xl border border-border p-6"
+                >
+                  <div className="flex items-center gap-2 mb-4">
+                    <Smartphone size={20} className="text-muted-foreground" />
+                    <h2 className="font-semibold text-foreground">{t('tablesideOrdering')}</h2>
+                  </div>
+                  <p className="text-sm text-muted-foreground mb-5">{t('serverAppPairingHint')}</p>
+
+                  {serverAppInfoLoading && (
+                    <div className="flex items-center justify-center py-10">
+                      <div className="w-6 h-6 border-2 border-brand border-t-transparent rounded-full animate-spin" />
+                    </div>
+                  )}
+
+                  {serverAppInfo && !serverAppInfoLoading && (
+                    <div className="flex flex-col gap-6 w-full">
+                      {serverAppInfo.ips_data && serverAppInfo.ips_data.length > 0 ? (
+                        <>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+                            {serverAppInfo.ips_data.map(
+                              (
+                                ipInfo: { ip: string; url: string; qr_data: string | null },
+                                idx: number,
+                              ) => (
+                                <div
+                                  key={idx}
+                                  className="flex flex-col items-center p-4 bg-muted border border-border rounded-lg"
+                                >
+                                  <div className="w-full mb-3">
+                                    <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                                      <span>
+                                        {ipInfo.ip.startsWith('100.')
+                                          ? t('vpnMeshNetwork')
+                                          : t('localNetwork')}
+                                      </span>
+                                      <TooltipProvider>
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <button
+                                              type="button"
+                                              aria-label={
+                                                ipInfo.ip.startsWith('100.')
+                                                  ? t('vpnMeshNetwork')
+                                                  : t('localNetwork')
+                                              }
+                                              className="rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                                            >
+                                              <Info size={14} aria-hidden="true" />
+                                            </button>
+                                          </TooltipTrigger>
+                                          <TooltipContent className="max-w-xs text-center">
+                                            {ipInfo.ip.startsWith('100.')
+                                              ? t('vpnMeshNetworkHint')
+                                              : t('localNetworkHint')}
+                                          </TooltipContent>
+                                        </Tooltip>
+                                      </TooltipProvider>
+                                    </div>
+                                    <p className="mt-1 text-[11px] text-muted-foreground text-center">
+                                      {ipInfo.ip.startsWith('100.')
+                                        ? t('vpnMeshNetworkHint')
+                                        : t('localNetworkHint')}
+                                    </p>
+                                  </div>
+                                  {ipInfo.qr_data ? (
+                                    <img
+                                      src={ipInfo.qr_data}
+                                      alt={`QR Code for ${ipInfo.ip}`}
+                                      className="w-40 h-40 rounded-lg mb-3 bg-card p-2 border border-border"
+                                    />
+                                  ) : (
+                                    <div className="w-40 h-40 bg-muted rounded-lg flex items-center justify-center mb-3">
+                                      <QrCode size={40} className="text-muted-foreground" />
+                                    </div>
+                                  )}
+                                  <Ltr
+                                    as="a"
+                                    href={ipInfo.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs font-mono text-brand hover:underline break-all text-center"
+                                  >
+                                    {ipInfo.url}
+                                  </Ltr>
+                                </div>
+                              ),
+                            )}
+                          </div>
+                          <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 rounded-lg p-4">
+                            <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 uppercase tracking-wide mb-1">
+                              {t('appleDevices')}
+                            </p>
+                            <Ltr
+                              as="a"
+                              href={serverAppInfo.mdns_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block font-mono text-sm text-blue-600 dark:text-blue-400 break-all hover:underline"
+                            >
+                              {serverAppInfo.mdns_url}
+                            </Ltr>
+                            <p className="text-xs text-blue-600 dark:text-blue-400 mt-2">
+                              {t('appleDevicesHint')}
+                            </p>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex flex-col sm:flex-row gap-6 items-start">
+                          <div className="shrink-0">
+                            {serverAppInfo.qr_data_url ? (
+                              <img
+                                src={serverAppInfo.qr_data_url}
+                                alt={t('serverAppQrAlt')}
+                                className="w-48 h-48 rounded-xl border border-border"
+                              />
+                            ) : (
+                              <div className="w-48 h-48 rounded-xl border border-border flex items-center justify-center text-muted-foreground">
+                                <QrCode size={48} />
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex-1 space-y-4">
+                            <div>
+                              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                                {t('directIp')}
+                              </p>
+                              <Ltr
+                                as="a"
+                                href={serverAppInfo.ip_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block font-mono text-sm text-brand break-all hover:underline"
+                              >
+                                {serverAppInfo.ip_url}
+                              </Ltr>
+                            </div>
+                            <div>
+                              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                                {t('mdnsAlwaysStable')}
+                              </p>
+                              <Ltr
+                                as="a"
+                                href={serverAppInfo.mdns_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block font-mono text-sm text-foreground break-all hover:underline"
+                              >
+                                {serverAppInfo.mdns_url}
+                              </Ltr>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex justify-end border-t border-border pt-4">
+                        <button
+                          onClick={fetchServerAppInfo}
+                          disabled={serverAppInfoLoading}
+                          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+                        >
+                          <RefreshCw
+                            size={14}
+                            className={serverAppInfoLoading ? 'animate-spin' : ''}
+                          />
+                          {t('refreshUrls')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {!serverAppInfo && !serverAppInfoLoading && (
+                    <>
+                      <p className="text-sm text-muted-foreground mb-3">{t('serverAppLoadHint')}</p>
+                      <button
+                        onClick={fetchServerAppInfo}
+                        className="px-4 py-2 text-sm bg-brand text-white rounded-lg hover:opacity-90 font-medium"
+                      >
+                        {t('loadServerAppInfo')}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </SettingsTabShell>
+          </TabsContent>
+
+          {canImportCustomers && (
+            <TabsContent value="customers">
+              <CustomersSettingsTab key={currentTenant?.id} />
+            </TabsContent>
+          )}
+
+          <TabsContent value="loyalty">
+            <SettingsTabShell>
+              {/* Loyalty */}
+              <div
+                data-setting-section="loyalty-program"
+                className="bg-card rounded-xl border border-border p-6"
+              >
+                <div className="flex items-center gap-2 mb-4">
+                  <Gift size={20} className="text-muted-foreground" />
+                  <h2 className="font-semibold text-foreground">{t('loyaltyProgram')}</h2>
+                </div>
+                <div className="space-y-5">
+                  {/* Enable toggle */}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-medium text-foreground">{t('enableLoyalty')}</p>
+                      <p className="text-sm text-muted-foreground">{t('loyaltyHint')}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={loyaltyEnabled}
+                      aria-label={t('enableLoyalty')}
+                      disabled={!isAdmin}
+                      onClick={() => {
+                        if (!isAdmin) return;
+                        markHydrationTouched('loyaltyEnabled');
+                        setLoyaltyEnabled(!loyaltyEnabled);
+                      }}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                        loyaltyEnabled ? 'bg-brand' : 'bg-gray-200 dark:bg-input'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-card transition-transform ${
+                          loyaltyEnabled
+                            ? 'translate-x-6 rtl:-translate-x-6'
+                            : 'translate-x-1 rtl:-translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  {/* Global Cashback Input */}
+                  {loyaltyEnabled && (
+                    <div className="pt-4 border-t border-border flex items-center justify-between">
+                      <div>
+                        <p className="font-medium text-foreground">{t('globalLoyaltyRate')}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {t('globalLoyaltyRateHint')}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          disabled={!isAdmin}
+                          value={globalCashbackPercent}
+                          onChange={(e) => {
+                            if (!isAdmin) return;
+                            markHydrationTouched('globalCashbackPercent');
+                            setGlobalCashbackPercent(e.target.value);
+                          }}
+                          placeholder="0"
+                          className="w-20 px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand focus:border-brand transition-shadow text-end disabled:bg-muted disabled:cursor-not-allowed"
+                        />
+                        <span className="text-muted-foreground font-medium">%</span>
+                      </div>
+                    </div>
+                  )}
+                  {/* Products upgraded from before the tri-state all sit at 0%
+                    ("earns nothing"), so the global rate does nothing for them
+                    until the owner explicitly opts them in. */}
+                  {canManageCatalog && loyaltyEnabled && globalRateCandidates > 0 && (
+                    <div className="pt-4 border-t border-border">
+                      <p className="font-medium text-foreground">{t('applyGlobalRateTitle')}</p>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        {t('applyGlobalRateHint', { count: globalRateCandidates })}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={applyGlobalRateToProducts}
+                        disabled={!canManageCatalog || applyingGlobalRate}
+                        className="mt-3 px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-border hover:bg-muted disabled:opacity-50"
+                      >
+                        {applyingGlobalRate
+                          ? t('applyGlobalRateWorking')
+                          : t('applyGlobalRateAction', { count: globalRateCandidates })}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </SettingsTabShell>
+          </TabsContent>
+
+          <TabsContent value="discounts">
+            <SettingsTabShell>
+              {/* Discount Limits */}
+              <div
+                data-setting-section="discount-limits"
+                className="bg-card rounded-xl border border-border p-6"
+              >
+                <div className="flex items-center gap-2 mb-4">
+                  <Percent size={20} className="text-muted-foreground" />
+                  <h2 className="font-semibold text-foreground">{t('discountLimits')}</h2>
+                </div>
+                <div className="space-y-5">
+                  {/* Discount mode */}
+                  <div>
+                    <p className="font-medium text-foreground">{t('discountMode')}</p>
+                    <p className="text-sm text-muted-foreground mb-2">{t('discountModeHint')}</p>
+                    <select
+                      value={discountMode}
+                      disabled={!isAdmin}
+                      onChange={(e) => {
+                        if (!isAdmin) return;
+                        markHydrationTouched('discountMode');
+                        setDiscountMode(e.target.value);
+                      }}
+                      className="w-48 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card disabled:bg-muted disabled:cursor-not-allowed"
+                    >
+                      <option value="both">{t('discountBoth')}</option>
+                      <option value="percentage">{t('discountPercentageOnly')}</option>
+                      <option value="flat">{t('discountFlatOnly')}</option>
+                      <option value="none">{t('discountNone')}</option>
+                    </select>
+                  </div>
+
+                  {(discountMode === 'percentage' || discountMode === 'both') && (
+                    <div>
+                      <p className="font-medium text-foreground">{t('maxDiscountPercentage')}</p>
+                      <p className="text-sm text-muted-foreground mb-2">
+                        {t('maxDiscountPercentageHint')}
+                      </p>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          disabled={!isAdmin}
+                          value={discountMaxPct}
+                          onChange={(e) => {
+                            if (!isAdmin) return;
+                            markHydrationTouched('discountMaxPct');
+                            setDiscountMaxPct(normalizeDiscountPercentage(e.target.value));
+                          }}
+                          className="w-24 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand disabled:bg-muted disabled:cursor-not-allowed"
+                        />
+                        <span className="text-sm text-muted-foreground">{t('percentMaximum')}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {(discountMode === 'flat' || discountMode === 'both') && (
+                    <div>
+                      <p className="font-medium text-foreground">{t('maxDiscountAmount')}</p>
+                      <p className="text-sm text-muted-foreground mb-2">
+                        {t('maxDiscountAmountHint')}
+                      </p>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="number"
+                          min={0}
+                          max={999999}
+                          disabled={!isAdmin}
+                          value={discountMaxAmount}
+                          onChange={(e) => {
+                            if (!isAdmin) return;
+                            markHydrationTouched('discountMaxAmount');
+                            setDiscountMaxAmount(normalizeDiscountAmount(e.target.value));
+                          }}
+                          className="w-24 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand disabled:bg-muted disabled:cursor-not-allowed"
+                        />
+                        <span className="text-sm text-muted-foreground">{t('zeroNoLimit')}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {discountMode !== 'none' && (
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-medium text-foreground">{t('requireApproval')}</p>
+                        <p className="text-sm text-muted-foreground">{t('requireApprovalHint')}</p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={discountRequiresApproval}
+                        aria-label={t('requireApproval')}
+                        disabled={!isAdmin}
+                        onClick={() => {
+                          if (!isAdmin) return;
+                          markHydrationTouched('discountRequiresApproval');
+                          setDiscountRequiresApproval(!discountRequiresApproval);
+                        }}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                          discountRequiresApproval ? 'bg-brand' : 'bg-gray-200 dark:bg-input'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-card transition-transform ${
+                            discountRequiresApproval
+                              ? 'translate-x-6 rtl:-translate-x-6'
+                              : 'translate-x-1 rtl:-translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </SettingsTabShell>
+          </TabsContent>
+
+          <TabsContent value="account">
+            <SettingsTabShell>
+              {/* Account */}
+              <div
+                data-setting-section="account-details"
+                className="bg-card rounded-xl border border-border p-6"
+              >
+                <h2 className="font-semibold text-foreground mb-4">{t('account')}</h2>
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-sm text-muted-foreground">{t('name')}</p>
+                    <p className="font-medium text-foreground">{user?.name}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">{t('email')}</p>
+                    <p className="font-medium text-foreground">
+                      <Ltr>{user?.email}</Ltr>
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">{t('role')}</p>
+                    <p className="font-medium text-foreground capitalize">
+                      {currentTenant?.role || '—'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              {isOwner && (
+                <div
+                  data-setting-section="account-contact-email"
+                  className={`rounded-xl border p-6 ${cloudAccountAvailable && cloudAccount?.email && !cloudAccount.verified ? 'border-red-200 dark:border-red-800/40 bg-red-50/40 dark:bg-red-950/20' : 'border-border bg-card'}`}
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h2 className="font-semibold text-foreground">{t('contactEmailTitle')}</h2>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {cloudAccountLoadFailed ? (
+                          t('cloudAccountLoadFailed')
+                        ) : cloudAccountAvailable ? (
+                          <Ltr>
+                            {cloudAccount?.email || user?.email || t('noCloudContactEmail')}
+                          </Ltr>
+                        ) : (
+                          t('cloudAccountUnavailable')
+                        )}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${!cloudAccountAvailable ? 'bg-muted text-muted-foreground' : cloudAccount?.verified ? 'bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-300' : 'bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}
+                    >
+                      {cloudAccountLoadFailed
+                        ? t('cloudStatusUnavailable')
+                        : !cloudAccountAvailable
+                          ? t('cloudUnavailableBadge')
+                          : cloudAccount?.verified
+                            ? t('cloudVerified')
+                            : t('cloudPendingVerification')}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    {cloudAccountLoadFailed
+                      ? t('cloudAccountLoadError')
+                      : cloudAccountAvailable
+                        ? t('cloudVerificationHint')
+                        : cloudDeletionPending
+                          ? t('cloudDeletionPendingHint')
+                          : cloudDeletionStatus === 'processing'
+                            ? t('cloudDeletionProcessingHint')
+                            : cloudDeletionStatus === 'failed' ||
+                                cloudStatus.cloud_deletion_status === 'failed'
+                              ? t('cloudDeletionFailedHint')
+                              : t('cloudEnableHintAccount')}
+                  </p>
+                  {cloudAccountLoadFailed && (
+                    <Button
+                      variant="outline"
+                      className="mt-4"
+                      onClick={() => void fetchCloudAccount()}
+                    >
+                      {t('retry')}
+                    </Button>
+                  )}
+                  {cloudAccountAvailable && !cloudAccount?.verified && (
+                    <Button
+                      className="mt-4"
+                      disabled={cloudAccountBusy}
+                      onClick={async () => {
+                        const tenantId = getActiveTenantId();
+                        if (tenantId === null) return;
+                        setCloudAccountBusy(true);
+                        try {
+                          await api.post('/settings/cloud/account/verification');
+                          if (getActiveTenantId() !== tenantId) return;
+                          toast.success(t('verificationEmailQueued'));
+                          await fetchCloudAccount();
+                        } catch (err) {
+                          if (getActiveTenantId() === tenantId) {
+                            const detail = (err as { response?: { data?: { error?: string } } })
+                              .response?.data?.error;
+                            toast.error(
+                              detail
+                                ? `${t('verificationEmailFailed')}: ${detail}`
+                                : t('verificationEmailFailed'),
+                            );
+                          }
+                        } finally {
+                          setCloudAccountBusy(false);
+                        }
+                      }}
+                    >
+                      {cloudAccountBusy
+                        ? t('cloudSendingVerification')
+                        : t('cloudSendVerificationEmail')}
+                    </Button>
+                  )}
+                  {cloudAccountAvailable && (
+                    <div className="mt-5 space-y-3 border-t border-border pt-4">
+                      <label className="flex items-center justify-between gap-4 text-sm">
+                        <span>{t('cloudPrefProductUpdates')}</span>
+                        <Toggle
+                          value={Boolean(cloudAccount?.product_updates)}
+                          label={t('cloudPrefProductUpdates')}
+                          onChange={(value) => {
+                            void updateCloudAccountPreference({ product_updates: value });
+                          }}
+                        />
+                      </label>
+                      <label className="flex items-center justify-between gap-4 text-sm">
+                        <span>{t('cloudPrefMarketing')}</span>
+                        <Toggle
+                          value={Boolean(cloudAccount?.marketing)}
+                          label={t('cloudPrefMarketing')}
+                          onChange={(value) => {
+                            void updateCloudAccountPreference({ marketing: value });
+                          }}
+                        />
+                      </label>
+                      <p className="text-xs text-muted-foreground">{t('cloudPrefNote')}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </SettingsTabShell>
+          </TabsContent>
+
+          {/* Privacy — anonymous telemetry (from the old Integrations tab) + cloud privacy controls (from Account) */}
+          <TabsContent value="privacy">
+            <SettingsTabShell>
+              <OfflineModeCard canManage={tenantCan(currentTenant, 'offline-mode.manage')} />
+              <div
+                data-setting-section="privacy-telemetry"
+                className="bg-card rounded-xl border border-border p-6 space-y-4"
+              >
+                <div className="flex items-center gap-2">
+                  <Lock size={20} className="text-muted-foreground" />
+                  <div>
+                    <h2 className="font-semibold text-foreground">{t('privacy')}</h2>
+                  </div>
+                </div>
+
+                <fieldset className="space-y-2" data-testid="product-analytics-level">
+                  <legend className="text-sm font-medium text-foreground">
+                    {tAnalytics('settingsLabel')}
+                  </legend>
+                  {(['full', 'anonymous', 'off'] as const).map((level) => (
+                    <label
+                      key={level}
+                      className={`flex items-start gap-3 ${!isAdmin || savingAnalytics ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+                    >
+                      <input
+                        type="radio"
+                        name="product-analytics-level"
+                        value={level}
+                        checked={analyticsLevel === level}
+                        disabled={!isAdmin || savingAnalytics}
+                        onChange={() => void saveAnalyticsLevel(level)}
+                        className="mt-0.5 border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
+                      />
+                      <span className="text-sm text-foreground">
+                        {tAnalytics(
+                          level === 'full'
+                            ? 'levelFull'
+                            : level === 'anonymous'
+                              ? 'levelAnonymous'
+                              : 'levelOff',
+                        )}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+                <p className="text-xs text-muted-foreground">{tAnalytics('settingsHint')}</p>
+
+                <div className="border-t border-border pt-4">
+                  <label
+                    className={`flex items-center gap-3 ${!isAdmin || savingDiagnosticsConsent ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={diagnosticsConsent}
+                      disabled={!isAdmin || savingDiagnosticsConsent}
+                      onChange={(e) => saveDiagnosticsConsent(e.target.checked)}
+                      className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
+                    />
+                    <span className="text-sm text-foreground">{t('storeDiagnostics')}</span>
+                  </label>
+                  <p className="text-xs text-muted-foreground mt-1">{t('storeDiagnosticsHint')}</p>
+                </div>
+              </div>
+
+              {isOwner && (
+                <div
+                  data-setting-section="cloud-privacy-controls"
+                  className="rounded-xl border border-border bg-card p-6"
+                >
+                  <h2 className="font-semibold text-foreground">{t('cloudPrivacyControls')}</h2>
+                  <p className="mt-2 text-sm text-muted-foreground">{t('cloudStopReversible')}</p>
+                  {cloudAccount?.deletion_request && (
+                    <div
+                      className={`mt-4 rounded-lg border p-3 text-sm ${cloudAccount.deletion_request.status === 'pending' || cloudAccount.deletion_request.status === 'processing' ? 'border-amber-200 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300' : cloudAccount.deletion_request.status === 'approved' || cloudAccount.deletion_request.status === 'completed' || cloudAccount.deletion_request.status === 'deleted' ? 'border-green-200 dark:border-green-800/40 bg-green-50 dark:bg-green-950/40 text-green-800 dark:text-green-300' : cloudAccount.deletion_request.status === 'failed' ? 'border-red-200 dark:border-red-800/40 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300' : 'border-border bg-muted text-foreground'}`}
+                    >
+                      <p className="font-semibold">
+                        {t('cloudDeletionRequest', {
+                          status: cloudAccount.deletion_request.status || '',
+                        })}
+                      </p>
+                      {cloudAccount.deletion_request.id && (
+                        <p className="mt-1 font-mono text-xs">
+                          <Ltr>{cloudAccount.deletion_request.id}</Ltr>
+                        </p>
+                      )}
+                      {cloudAccount.deletion_request.decision_note && (
+                        <p className="mt-2">{cloudAccount.deletion_request.decision_note}</p>
+                      )}
+                    </div>
+                  )}
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <Button
+                      variant="outline"
+                      onClick={async () => {
+                        const tenantId = getActiveTenantId();
+                        if (tenantId === null) return;
+                        if (!(await confirm(t('cloudStopAllConfirm')))) return;
+                        if (getActiveTenantId() !== tenantId) return;
+                        try {
+                          const { data } = await api.post('/settings/cloud/stop-all');
+                          if (getActiveTenantId() !== tenantId) return;
+                          const nextCloudStatus = {
+                            cloud_registration_status:
+                              data.cloud_registration_status || 'unregistered',
+                            cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
+                            cloud_connected: !!data.cloud_connected,
+                            cloud_last_heartbeat: data.cloud_last_heartbeat || null,
+                            cloud_last_error: data.cloud_last_error || null,
+                            cloud_deletion_status: data.cloud_deletion_status || '',
+                          };
+                          setCloudStatus(nextCloudStatus);
+                          if (isOwnerForTenant(tenantId)) {
+                            syncCloudAttentionStatus(tenantId, nextCloudStatus);
+                          }
+                          setCloudSettings((previous) => ({
+                            ...previous,
+                            cloud_sync_enabled: !!data.cloud_sync_enabled,
+                            cloud_last_sync: data.cloud_last_sync || null,
+                          }));
+                          setSavedCloudSettings((previous) => ({
+                            ...previous,
+                            cloud_sync_enabled: !!data.cloud_sync_enabled,
+                            cloud_last_sync: data.cloud_last_sync || null,
+                          }));
+                          setAnalyticsLevel('off');
+                          setDiagnosticsConsent(false);
+                          await fetchCloudAccount();
+                          if (getActiveTenantId() !== tenantId) return;
+                          notifyCloudAccountStatusChanged();
+                          toast.success(t('cloudAllStopped'));
+                        } catch {
                           if (getActiveTenantId() === tenantId) {
                             toast.error(t('cloudStopFailed'));
                           }
@@ -3889,6 +7407,35 @@ remove legacy cloud registration state
         onDone={() => void fetchStations()}
       />
       {ConfirmDialog}
+
+      {/* Initialize Cloud Disclaimer Dialog */}
+      <Dialog open={showInitializeCloudConfirm} onOpenChange={setShowInitializeCloudConfirm}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('cloudInitializeDialogTitle')}</DialogTitle>
+            <DialogDescription>
+              {t('cloudInitializeDialogBody')}
+              <br />
+              <br />
+              {t('cloudInitializeDialogBody2')}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowInitializeCloudConfirm(false)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              disabled={registeringCloud}
+              onClick={() => {
+                setShowInitializeCloudConfirm(false);
+                registerCloud('');
+              }}
+            >
+              {registeringCloud ? t('registering') : t('cloudInitializeAccept')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <MasterPinPrompt
         open={pinGate !== null}
