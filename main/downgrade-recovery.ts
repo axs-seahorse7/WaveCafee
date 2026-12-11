@@ -9,7 +9,7 @@ import type {
   SchemaVersionMismatchError,
 } from './db';
 
-export const FLOCAFE_RELEASES_URL = 'https://github.com/axs-seahorse7/WaveCafee/releases';
+export const WAVECAFEE_RELEASES_URL = 'https://github.com/axs-seahorse7/WaveCafee/releases';
 
 const BACKUP_PAGE_SIZE = 5;
 
@@ -123,7 +123,7 @@ function isShutdownAbortError(error: unknown): boolean {
 
 async function openReleasesPage(deps: DowngradeRecoveryDeps): Promise<boolean> {
   try {
-    await deps.shell.openExternal(FLOCAFE_RELEASES_URL);
+    await deps.shell.openExternal(WAVECAFEE_RELEASES_URL);
     return true;
   } catch (error: unknown) {
     if (deps.isShutdownRequested() || isShutdownAbortError(error)) return false;
@@ -133,7 +133,7 @@ async function openReleasesPage(deps: DowngradeRecoveryDeps): Promise<boolean> {
       type: 'error',
       title: 'Cannot Open Download Page',
       message: 'Could not open the Flo Cafe releases page in your browser.',
-      detail: `Open this address manually to download the latest Flo Cafe release:\n${FLOCAFE_RELEASES_URL}\n\nError: ${errorMessage}`,
+      detail: `Open this address manually to download the latest WaveCafee release:\n${WAVECAFEE_RELEASES_URL}\n\nError: ${errorMessage}`,
       buttons: ['OK'],
       defaultId: 0,
       cancelId: 0,
@@ -328,7 +328,7 @@ export async function runDowngradeRecoveryFlow(
     if (mainChoice.response === 0) {
       const opened = await openReleasesPage(deps);
       if (deps.isShutdownRequested()) return { outcome: 'exit' };
-      if (opened) return { outcome: 'opened_releases', url: FLOCAFE_RELEASES_URL };
+      if (opened) return { outcome: 'opened_releases', url: WAVECAFEE_RELEASES_URL };
       continue;
     }
 
@@ -374,7 +374,7 @@ export async function runDowngradeRecoveryFlow(
         if (emptyChoice.response === 0) {
           const opened = await openReleasesPage(deps);
           if (deps.isShutdownRequested()) return { outcome: 'exit' };
-          if (opened) return { outcome: 'opened_releases', url: FLOCAFE_RELEASES_URL };
+          if (opened) return { outcome: 'opened_releases', url: WAVECAFEE_RELEASES_URL };
           continue;
         }
         if (emptyChoice.response === 1) {
