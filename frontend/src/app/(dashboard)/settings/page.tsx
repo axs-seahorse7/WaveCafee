@@ -6460,6 +6460,14 @@ export default function SettingsPage() {
                   ))}
                 </fieldset>
                 <p className="text-xs text-muted-foreground">{tAnalytics('settingsHint')}</p>
+                <p
+                  className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground"
+                  data-testid="wavecafee-analytics-disabled"
+                >
+                  Remote usage analytics and automatic diagnostics are disabled in this WaveCafee
+                  build. Preferences are stored locally; nothing is sent to the legacy Flo
+                  collectors.
+                </p>
 
                 <div className="border-t border-border pt-4">
                   <label
