@@ -8,6 +8,8 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
+process.env.NODE_ENV = 'test';
+
 const ROOT = path.join(__dirname, '..');
 const Module = require('node:module') as {
   createRequire: (filename: string) => NodeRequire;
