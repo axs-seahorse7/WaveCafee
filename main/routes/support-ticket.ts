@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { app } from 'electron';
 import { randomUUID } from 'crypto';
 import * as os from 'os';
 import { rateLimit } from '../middleware/security';
@@ -144,7 +145,7 @@ function statusHandler(req: Request, res: Response) {
 }
 
 async function submitTicketHandler(req: Request, res: Response) {
-  if (process.env.NODE_ENV !== 'test') {
+  if (process.env.NODE_ENV !== 'test' || app.isPackaged) {
     return res.status(410).json({ error: 'Legacy FloAdmin support-ticket delivery is disabled in WaveCafee.' });
   }
   const body = req.body && typeof req.body === 'object' ? req.body : {};
