@@ -2,8 +2,8 @@
 
 > **Packaged WaveCafee boundary:** official WaveCafee desktop builds do not connect to the
 > upstream FloAdmin registration, heartbeat, report-command, support-ticket, telemetry,
-> PostHog, or Flo tax-pack catalog services described below. New WaveCafee setup keeps those
-> integrations disabled. WaveCafee's signed license verification uses
+> PostHog, Flo tax-pack catalog, hosted ordering gateway, or FloConnect relay services
+> described below. New WaveCafee setup keeps those integrations disabled. WaveCafee's signed license verification uses
 > `https://wavecafee-cloud.vercel.app/api/v1/licenses/verify`; desktop release updates are
 > checked against the `axs-seahorse7/WaveCafee` GitHub releases. Café operations data remains
 > local. These upstream Flo integrations are retained for unpackaged contributor/test builds
