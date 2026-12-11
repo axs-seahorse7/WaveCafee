@@ -68,10 +68,7 @@ export function readPostHogConfig(): PostHogConfig | null {
       getSettingValue(POSTHOG_HOST_SETTING)?.trim() || build.host || DEFAULT_POSTHOG_HOST;
     const devToken = process.env.WAVECAFEE_TEST_POSTHOG_TOKEN?.trim();
     if (devToken && postHogEnvironment() === 'development') {
-      return parsePostHogConfig(
-        devToken,
-        process.env.WAVECAFEE_TEST_POSTHOG_HOST?.trim() || host,
-      );
+      return parsePostHogConfig(devToken, process.env.WAVECAFEE_TEST_POSTHOG_HOST?.trim() || host);
     }
     const token = getSettingValue(POSTHOG_PROJECT_TOKEN_SETTING)?.trim() || build.token || '';
     return parsePostHogConfig(token, host);
