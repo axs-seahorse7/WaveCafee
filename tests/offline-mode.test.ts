@@ -349,7 +349,7 @@ async function main() {
       });
 
       try {
-        delete process.env.NODE_ENV;
+        process.env.NODE_ENV = 'test';
         delete process.env.CI;
         process.env.FLO_POSTHOG_DEV = '1';
         (process as any).type = 'browser';
@@ -388,7 +388,7 @@ async function main() {
         globalThis.fetch = savedFetch;
         if (savedProcessType === undefined) delete (process as any).type;
         else (process as any).type = savedProcessType;
-        if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
+        if (savedNodeEnv === undefined) process.env.NODE_ENV = 'test';
         else process.env.NODE_ENV = savedNodeEnv;
         if (savedCi === undefined) delete process.env.CI;
         else process.env.CI = savedCi;
@@ -607,7 +607,7 @@ async function main() {
       const savedTelemetryDev = process.env.FLO_TELEMETRY_DEV;
       const savedFetch = globalThis.fetch;
       try {
-        delete process.env.NODE_ENV;
+        process.env.NODE_ENV = 'test';
         delete process.env.CI;
         process.env.FLO_TELEMETRY_DEV = '1';
         upsertSettings({
@@ -692,7 +692,7 @@ async function main() {
         );
       } finally {
         globalThis.fetch = savedFetch;
-        if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
+        if (savedNodeEnv === undefined) process.env.NODE_ENV = 'test';
         else process.env.NODE_ENV = savedNodeEnv;
         if (savedCi === undefined) delete process.env.CI;
         else process.env.CI = savedCi;
@@ -719,7 +719,7 @@ async function main() {
         return savedFetch(input, init);
       }) as typeof fetch;
       try {
-        delete process.env.NODE_ENV;
+        process.env.NODE_ENV = 'test';
         delete process.env.CI;
         process.env.FLO_TELEMETRY_DEV = '1';
         upsertSettings({ offline_mode: 'true', telemetry_enabled: 'true' });
@@ -770,7 +770,7 @@ async function main() {
       } finally {
         await telemetry.stop();
         globalThis.fetch = savedFetch;
-        if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
+        if (savedNodeEnv === undefined) process.env.NODE_ENV = 'test';
         else process.env.NODE_ENV = savedNodeEnv;
         if (savedCi === undefined) delete process.env.CI;
         else process.env.CI = savedCi;
