@@ -554,44 +554,30 @@ uses and a reason the containing filesystem matters:
 
 **Demo mode.** Connecting, sending and the share link are refused.
 
-## FloAdmin cloud sync
+## WaveCafee cloud services
 
-Optional synchronisation with the FloAdmin back office, plus account deletion and recovery.
+WaveCafee does not register installations with FloAdmin or send café operations through the
+legacy FloAdmin POS API. The legacy `CloudSyncService` remains only for compatibility with
+existing code and tests; its network transport is disabled by default outside tests. An explicit
+`WAVECAFEE_ENABLE_FLOADMIN_CLOUD=1` override is required to enable it.
 
-**Enabled by** `cloud_sync_enabled`, which ships **on**: a fresh install writes it as `'1'`. Other
-flags in the same group are `cloud_reports_enabled` and `cloud_command_polling_enabled` (legacy
-`cloud_orders_enabled` rows on upgraded installs are ignored; marketplace integrations run through
-the [Ordering Gateway](../reference/gateway-protocol.md) instead of `/api/pos/events`).
+First-run setup does not ask for a Flo cloud URL and stores legacy cloud coordination, reporting,
+and command polling as disabled. The Cloud settings surface describes WaveCafee licensing and
+updates instead of offering FloAdmin registration.
 
-**Upgrade behaviour.** Migration 40, `v2_cloud_defaults_and_tax_toggle`, flips a store that had
-`cloud_sync_enabled` set to `'0'` back on, but only when the setting's `updated_at` still lacks a
-`T`. Seed-written SQLite timestamps have no `T`; an ISO timestamp means a merchant deliberately
-changed it. The discriminator is that timestamp shape, and the migration deletes the obsolete
-`cloud_pending_store_id` setting in the same step.
+The WaveCafee desktop has two cloud-facing product services:
 
-**Registration is zero-touch.** `start()` calls `maybeAutoRegister()` once at boot. The code states
-the contract directly: the v2 endpoint creates or finds the live store and returns a working API
-key immediately, so **there is no claim step, no pending state, and no human approval**. The
-`cloud_registration_status` values in use are `unregistered`, `registered`, `registration_failed`,
-`deletion_pending`, and `deleted`.
+- **Licensing:** `POST /api/v1/licenses/verify` at
+  `https://wavecafee-cloud.vercel.app`. The desktop sends only the random license ID and verifies
+  the returned Ed25519-signed token locally. Café orders, bills, inventory, customers and sales
+  records are not uploaded for license verification.
+- **Software updates:** electron-updater reads release metadata and assets from the GitHub
+  repository `axs-seahorse7/WaveCafee`. Release publishing remains controlled by the repository's
+  release workflow.
 
-**Payment outcomes stay local-authoritative.** Payment routes capture typed diagnostics only after
-the operation's outcome is known. A rollback is recorded as not applied; a notification failure
-after commit is recorded as applied. Captures are queued asynchronously, and delivery does not
-participate in the bill transaction or change its financial result.
-
-**Offline behaviour.** `reload()` starts the signed support-ticket flusher when cloud sync is
-configured. The diagnostics flusher runs when consent and transmission are enabled and either a
-signed connection or permitted anonymous telemetry is available. It uses its own timer and does not
-require an API key for the anonymous path. A failure in one flusher does not stop the others.
-
-**Deletion and recovery.** A deletion request puts the store into `deletion_pending` or `deleted`.
-`isCloudDeletionBlocking()` reports whether the current status blocks normal cloud work, and while
-it does, `start()` returns without starting and queueing refuses with `queued: false`. Deletion
-clears `cloud_sync_outbox`, `support_ticket_outbox`, and `store_diagnostics_outbox` together, so a
-store that has asked for deletion is not holding queued payload for it.
-
-**Demo mode.** Not started, and account and sync changes are refused.
+FloAdmin remote reporting, support-ticket delivery, cloud email recovery and remote commands are
+not available in WaveCafee until equivalent WaveCafee services are implemented. Local order data,
+history, reports and backups remain on the café computer.
 
 ## FloConnect
 
