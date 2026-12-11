@@ -1,3 +1,4 @@
+process.env.NODE_ENV = 'test';
 /**
  * Offline mode: owner-only switch that closes every optional outbound connection.
  *
