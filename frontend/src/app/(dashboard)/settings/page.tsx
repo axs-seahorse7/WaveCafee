@@ -2843,11 +2843,7 @@ export default function SettingsPage() {
         return;
       }
       if (tab === 'privacy') {
-        // Legacy telemetry, diagnostics transmission, and FloAdmin cloud account
-        // controls are not enabled in WaveCafee. Do not hydrate them from remote APIs.
-        setAnalyticsLevel('off');
-        setDiagnosticsConsent(false);
-        setCloudPrivacyHydrated(true);
+        // The remaining controls on this tab are local-only.
         return;
       }
       if (tab === 'data') {
@@ -6637,11 +6633,7 @@ export default function SettingsPage() {
                   ? t('confirmRestoreTitle')
                   : pinGate?.mode === 'restore-google-drive'
                     ? t('googleDriveRestoreTitle')
-                    : pinGate?.mode === 'delete-cloud'
-                      ? t('cloudConfirmDeletion')
-                      : pinGate?.mode === 'cancel-cloud-deletion'
-                        ? t('cloudCancelDeletionTitle')
-                        : undefined
+                    : undefined
         }
         onCancel={() => setPinGate(null)}
         onSubmit={handlePinGateSubmit}
