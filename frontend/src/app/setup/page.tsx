@@ -75,8 +75,6 @@ const SELECTABLE_LANGUAGES: Language[] = (Object.keys(LANGUAGES) as Language[]).
   (lang) => LANGUAGES[lang].selectable,
 );
 
-// Mirrors main/services/cloud-sync.ts DEFAULT_CLOUD_SERVER_URL — kept in sync
-// manually since the frontend can't import backend TS modules directly.
 const SETUP_STATUS_MAX_RETRIES = 2;
 const SETUP_STATUS_RETRY_DELAY_MS = 400;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -949,7 +947,6 @@ export default function SetupPage() {
                       ownerEmailInvalid ||
                       !passwordsMatch ||
                       !termsAccepted ||
-                      !analyticsLevel ||
                       !isPasswordValid(form.password)
                     }
                     className="w-full"
