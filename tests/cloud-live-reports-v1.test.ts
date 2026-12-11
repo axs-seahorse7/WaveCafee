@@ -1,4 +1,3 @@
-process.env.NODE_ENV = 'test';
 /**
  * CloudSyncService live relay report contract v1 tests (Issue #1577).
  *
@@ -14,6 +13,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as assert from 'node:assert/strict';
 
+process.env.NODE_ENV = 'test';
 const Module = require('module');
 const originalLoad = Module._load;
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-cloud-live-reports-'));
