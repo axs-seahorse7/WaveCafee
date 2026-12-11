@@ -76,9 +76,6 @@ const SELECTABLE_LANGUAGES: Language[] = (Object.keys(LANGUAGES) as Language[]).
   (lang) => LANGUAGES[lang].selectable,
 );
 
-// Mirrors main/services/cloud-sync.ts DEFAULT_CLOUD_SERVER_URL — kept in sync
-// manually since the frontend can't import backend TS modules directly.
-const DEFAULT_CLOUD_SERVER_URL = 'https://blue.flopos.com/';
 const SETUP_STATUS_MAX_RETRIES = 2;
 const SETUP_STATUS_RETRY_DELAY_MS = 400;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -149,9 +146,6 @@ export default function SetupPage() {
   const [ownerApprovalPinConfirm, setOwnerApprovalPinConfirm] = useState('');
   const ownerApprovalPinValid =
     /^\d{4,6}$/.test(ownerApprovalPin) && ownerApprovalPin === ownerApprovalPinConfirm;
-
-  const cloudEnabled = true;
-  const [cloudServerUrl, setCloudServerUrl] = useState(DEFAULT_CLOUD_SERVER_URL);
 
   const isPasswordValid = validatePassword;
   const passwordMeetsRequirements = form.password.length === 0 || isPasswordValid(form.password);
@@ -344,24 +338,6 @@ export default function SetupPage() {
       return;
     }
 
-    if (cloudEnabled && cloudServerUrl.trim()) {
-      try {
-        const parsed = new URL(cloudServerUrl.trim());
-        const localHttp =
-          parsed.protocol === 'http:' &&
-          ['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname);
-        if (parsed.protocol !== 'https:' && !localHttp) {
-          toast.error(t('cloudUrlHttpsRequired'));
-          setStep(5);
-          return;
-        }
-      } catch {
-        toast.error(t('cloudUrlInvalid'));
-        setStep(5);
-        return;
-      }
-    }
-
     if (!isValidInstagramUsername(form.instagram_handle)) {
       toast.error(tSettings('invalidInstagramUsername'));
       setStep(3);
@@ -393,8 +369,6 @@ export default function SetupPage() {
         master_pin: masterPinAvailable ? masterPin : undefined,
         owner_approval_pin: ownerApprovalPin,
         owner_approval_pin_confirmation: ownerApprovalPinConfirm,
-        cloud_sync_enabled: true,
-        cloud_server_url: cloudServerUrl.trim() || DEFAULT_CLOUD_SERVER_URL,
         email_product_updates: productUpdates,
         email_marketing: marketing,
         product_analytics_level: analyticsLevel ?? undefined,
@@ -1138,44 +1112,39 @@ export default function SetupPage() {
                   <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center mx-auto mb-3">
                     <Cloud className="w-5 h-5 text-primary" />
                   </div>
-                  <h2 className="text-xl font-semibold mb-2">{t('cloudTitle')}</h2>
-                  <p className="text-muted-foreground text-sm">{t('cloudSubtitle')}</p>
+                  <h2 className="text-xl font-semibold mb-2">WaveCafee Services</h2>
+                  <p className="text-muted-foreground text-sm">
+                    Subscription verification and software updates are handled by WaveCafee.
+                  </p>
                 </div>
 
-                <label className="flex items-start gap-3 cursor-pointer p-4 rounded-xl border-2 border-gray-200">
-                  <input
-                    type="checkbox"
-                    checked={cloudEnabled}
-                    disabled
-                    className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                  />
-                  <span>
-                    <span className="font-medium text-foreground">
-                      {t('cloudManagedAutomaticallyTitle')}
-                    </span>
-                    <span className="block text-sm text-muted-foreground mt-1">
-                      {t('cloudManagedAutomaticallyDescription')}
-                    </span>
-                  </span>
-                </label>
-
-                {cloudEnabled && (
-                  <div className="space-y-2">
-                    <Label htmlFor="cloud-server-url">{t('cloudUrlLabel')}</Label>
-                    <Input
-                      id="cloud-server-url"
-                      type="url"
-                      value={cloudServerUrl}
-                      onChange={(e) => setCloudServerUrl(e.target.value)}
-                      placeholder={DEFAULT_CLOUD_SERVER_URL}
-                      dir="ltr"
-                    />
-                    <p className="text-xs text-muted-foreground">{t('cloudUrlHint')}</p>
+                <div className="rounded-xl border p-4 space-y-4">
+                  <div className="flex items-start gap-3">
+                    <Check className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                    <div>
+                      <p className="font-medium text-foreground">License verification</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        First-time activation requires an internet connection. Your signed
+                        subscription is verified by WaveCafee Cloud.
+                      </p>
+                    </div>
                   </div>
-                )}
+                  <div className="border-t border-border" />
+                  <div className="flex items-start gap-3">
+                    <Check className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                    <div>
+                      <p className="font-medium text-foreground">Software updates</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Application updates are delivered through the WaveCafee release channel.
+                      </p>
+                    </div>
+                  </div>
+                </div>
 
-                <p className="text-xs text-muted-foreground bg-muted rounded-lg p-3">
-                  {cloudEnabled ? t('cloudRecoveryNoteEnabled') : t('cloudRecoveryNoteDisabled')}
+                <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
+                  Your café orders, bills, payments, inventory and sales reports remain on this
+                  computer. Legacy FloAdmin registration, remote reporting and remote commands
+                  are disabled.
                 </p>
 
                 <Button onClick={() => setStep(6)} className="w-full" size="lg">
