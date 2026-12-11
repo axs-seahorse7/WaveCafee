@@ -7022,249 +7022,27 @@ export default function SettingsPage() {
           <TabsContent value="mobile-access">
             {canManageMobileAccess ? (
               <SettingsTabShell title={t('tabMobileAccess')}>
-                {/* FloAdmin — cloud services */}
                 <div
-                  data-setting-section="floadmin-reporting"
-                  className="bg-card rounded-xl border border-border p-6 space-y-5"
+                  data-setting-section="wavecafee-cloud"
+                  className="bg-card rounded-xl border border-border p-6 space-y-4"
                 >
                   <div className="flex items-center gap-2">
                     <Cloud size={20} className="text-brand" />
-                    <div>
-                      <h2 className="font-semibold text-foreground">
-                        {t('floadminSalesReporting')}
-                      </h2>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {t('floadminSalesReportingHint')}
-                      </p>
-                    </div>
+                    <h2 className="font-semibold text-foreground">WaveCafee Cloud</h2>
                   </div>
-
-                  {cloudStatus.cloud_registration_status === 'unregistered' ? (
-                    <div className="bg-muted rounded-xl p-6 flex flex-col items-center justify-center text-center space-y-4">
-                      <div className="p-3 bg-card rounded-full shadow-sm">
-                        <Cloud className="w-6 h-6 text-brand" />
-                      </div>
-                      <div>
-                        <h3 className="font-medium text-foreground">
-                          {t('cloudServicesDisabled')}
-                        </h3>
-                        <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-                          {t('cloudServicesDisabledHint')}
-                        </p>
-                      </div>
-                      <button
-                        disabled={!canManageCloud}
-                        onClick={() => {
-                          if (!canManageCloud) return;
-                          setShowInitializeCloudConfirm(true);
-                        }}
-                        className="px-4 py-2 bg-brand text-white text-sm font-medium rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {t('cloudInitializeButton')}
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="rounded-lg border border-border px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
-                        <div className="flex items-center gap-2">
-                          {cloudStatus.cloud_registration_status === 'registered' &&
-                          !cloudServicesStopped ? (
-                            <CheckCircle2 size={16} className="text-green-600 shrink-0" />
-                          ) : (
-                            <CloudOff size={16} className="text-muted-foreground shrink-0" />
-                          )}
-                          <div>
-                            <p className="text-sm font-medium text-foreground">
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                cloudServicesStopped &&
-                                t('cloudServicesStopped')}
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                !cloudServicesStopped &&
-                                (cloudStatus.cloud_connected
-                                  ? t('connectedToFloadmin')
-                                  : t('registeredReconnecting'))}
-                              {cloudStatus.cloud_registration_status === 'rejected' &&
-                                t('registrationRejected')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                (cloudStatus.cloud_last_error ||
-                                  cloudStatus.cloud_deletion_status === 'failed') &&
-                                t('cloudDeletionFailed')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                cloudStatus.cloud_deletion_status === 'processing' &&
-                                t('cloudDeletionProcessing')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                !cloudStatus.cloud_last_error &&
-                                cloudStatus.cloud_deletion_status !== 'failed' &&
-                                cloudStatus.cloud_deletion_status !== 'processing' &&
-                                t('cloudDeletionPending')}
-                              {cloudStatus.cloud_registration_status === 'deleted' &&
-                                t('cloudDataDeleted')}
-                              {(cloudStatus.cloud_registration_status === 'unregistered' ||
-                                cloudStatus.cloud_registration_status === 'registration_failed') &&
-                                t('notRegistered')}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                cloudServicesStopped &&
-                                t('cloudResumeHint')}
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                !cloudServicesStopped &&
-                                cloudStatus.cloud_last_heartbeat &&
-                                t('lastSync', {
-                                  time: formatTime(cloudStatus.cloud_last_heartbeat),
-                                })}
-                              {cloudStatus.cloud_registration_status === 'rejected' &&
-                                t('registrationContactSupport')}
-                              {cloudStatus.cloud_registration_status === 'registration_failed' &&
-                                (cloudStatus.cloud_last_error
-                                  ? t('registrationLastError', {
-                                      error: cloudStatus.cloud_last_error,
-                                    })
-                                  : t('registrationLastFailed'))}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                (cloudStatus.cloud_last_error ||
-                                  cloudStatus.cloud_deletion_status === 'failed') &&
-                                t('cloudDeletionFailedHint2')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                cloudStatus.cloud_deletion_status === 'processing' &&
-                                t('cloudDeletionProcessingHint2')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                !cloudStatus.cloud_last_error &&
-                                cloudStatus.cloud_deletion_status !== 'failed' &&
-                                cloudStatus.cloud_deletion_status !== 'processing' &&
-                                t('cloudServicesStoppedHint')}
-                              {cloudStatus.cloud_registration_status === 'deleted' &&
-                                t('cloudDataDeletedHint')}
-                              {cloudStatus.cloud_registration_status === 'unregistered' &&
-                                t('registrationRegisterHelp')}
-                            </p>
-                          </div>
-                        </div>
-                        {cloudStatus.cloud_registration_status !== 'registered' &&
-                          cloudStatus.cloud_registration_status !== 'deletion_pending' &&
-                          cloudStatus.cloud_registration_status !== 'deleted' && (
-                            <button
-                              onClick={() => registerCloud('')}
-                              disabled={!canManageCloud || registeringCloud}
-                              className="px-4 py-2 text-sm bg-brand text-white rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed font-medium shrink-0"
-                            >
-                              {registeringCloud ? t('registering') : t('registerWithFloadmin')}
-                            </button>
-                          )}
-                      </div>
-
-                      {cloudStatus.cloud_registration_status !== 'deleted' && (
-                        <div className="space-y-3">
-                          <p className="text-sm text-muted-foreground">
-                            {t('cloudManagedAutomatically')}
-                          </p>
-
-                          <label
-                            className={`flex items-start gap-3 ${canManageCloud ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-                          >
-                            <input
-                              type="checkbox"
-                              disabled={!canManageCloud}
-                              checked={cloudSettings.cloud_sync_enabled}
-                              onChange={(e) => {
-                                if (!canManageCloud) return;
-                                markHydrationTouched('cloud_sync_enabled');
-                                setCloudSettings({
-                                  ...cloudSettings,
-                                  cloud_sync_enabled: e.target.checked,
-                                });
-                              }}
-                              className="mt-0.5 rounded border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
-                            />
-                            <div>
-                              <span className="text-sm font-medium text-foreground block">
-                                {cloudServicesStopped
-                                  ? t('cloudEnableButton')
-                                  : t('enableBillSync')}
-                              </span>
-                              <p className="text-xs text-muted-foreground mt-1">
-                                {cloudServicesStopped
-                                  ? t('cloudResumeHintStopped')
-                                  : t('enableBillSyncHint')}
-                              </p>
-                            </div>
-                          </label>
-
-                          {cloudSettings.cloud_last_sync && (
-                            <p className="text-xs text-muted-foreground">
-                              {t('lastSync', {
-                                time: formatDateTime(cloudSettings.cloud_last_sync),
-                              })}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
+                  <p className="text-sm text-muted-foreground">
+                    WaveCafee Cloud is used for subscription activation and license verification.
+                    Software updates are delivered from the WaveCafee release repository.
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Café orders, bills, inventory, customer records and sales data stay on this
+                    computer. Legacy FloAdmin reporting, remote commands and companion services
+                    are not connected.
+                  </p>
+                  <Button asChild variant="outline">
+                    <Link href="/license">Open license status</Link>
+                  </Button>
                 </div>
-
-                {/* RevFlo — app download */}
-                <div
-                  data-setting-section="revflo-mobile"
-                  className="bg-card rounded-xl border border-border p-6 space-y-5"
-                >
-                  <div className="flex items-center gap-2">
-                    <Smartphone size={20} className="text-muted-foreground" />
-                    <div>
-                      <h2 className="font-semibold text-foreground">
-                        {revflo?.name || t('revflo')}
-                      </h2>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {revflo?.tagline || t('revfloHint')}
-                      </p>
-                    </div>
-                  </div>
-
-                  {revflo?.available && (
-                    <div className="flex flex-col sm:flex-row gap-5 items-start border border-border rounded-xl p-5">
-                      <div className="shrink-0">
-                        {revflo.qr_data_url ? (
-                          <img
-                            src={revflo.qr_data_url}
-                            alt={t('appQrAlt', { name: revflo.name })}
-                            className="w-28 h-28 rounded-lg border border-border"
-                          />
-                        ) : (
-                          <div className="w-28 h-28 rounded-lg border border-border flex items-center justify-center text-muted-foreground">
-                            <QrCode size={32} />
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex gap-3 text-sm">
-                        {revflo.ios_url && (
-                          <a
-                            href={revflo.ios_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-brand hover:underline"
-                          >
-                            {t('downloadForIos')}
-                          </a>
-                        )}
-                        {revflo.android_url && (
-                          <a
-                            href={revflo.android_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-brand hover:underline"
-                          >
-                            {t('downloadForAndroid')}
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <ConnectCard
-                  canChangeSettings={canManageCloud && currentTenant?.role === 'owner'}
-                  canPair={canManageMobileAccess}
-                />
               </SettingsTabShell>
             ) : (
               <div className="flex flex-col items-center justify-center py-24 text-center">
