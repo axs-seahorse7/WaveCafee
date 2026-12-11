@@ -35,6 +35,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 
 const {
   isTelemetrySuppressed,
+  sendEvent,
   sendAnonymousDiagnosticReport,
   TELEMETRY_URL,
 } = require('../main/services/telemetry');
@@ -263,6 +264,31 @@ async function run() {
         'suppressed send returns network_error',
       );
       assertEqualOrThrow(fetchCalled, false, 'fetch was never invoked while suppressed');
+
+      // Production remains blocked even when stale opt-in settings and legacy
+      // developer flags are present in an upgraded database/environment.
+      process.env.NODE_ENV = 'production';
+      process.env.FLO_TELEMETRY_DEV = '1';
+      process.env.FLO_POSTHOG_DEV = '1';
+      delete process.env.FLO_MATRIX_OFFLINE;
+      assertOrThrow(isTelemetrySuppressed(), 'production WaveCafee always suppresses telemetry');
+      assertEqualOrThrow(
+        postHogEnvironment(),
+        null,
+        'production WaveCafee never enables the legacy PostHog project',
+      );
+      assertEqualOrThrow(
+        await sendEvent('app_launch'),
+        false,
+        'stale opt-in settings cannot enable the legacy telemetry collector',
+      );
+      const productionDiagnostic = await sendAnonymousDiagnosticReport(sampleReport);
+      assertEqualOrThrow(
+        productionDiagnostic.disposition,
+        'network_error',
+        'production WaveCafee never uploads legacy diagnostics',
+      );
+      assertEqualOrThrow(fetchCalled, false, 'production privacy gates make zero network calls');
     } finally {
       global.fetch = originalFetch;
     }
