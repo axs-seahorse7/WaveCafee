@@ -6569,7 +6569,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                {false && (
+                <div hidden>
                 <fieldset className="space-y-2" data-testid="product-analytics-level">
                   <legend className="text-sm font-medium text-foreground">
                     {tAnalytics('settingsLabel')}
@@ -6600,15 +6600,13 @@ export default function SettingsPage() {
                     </label>
                   ))}
                 </fieldset>
-                )}
+                </div>
                 <p className="text-xs text-muted-foreground">
                   WaveCafee packaged builds do not transmit product analytics or automatic
                   diagnostic reports.
                 </p>
 
-                <p className="text-xs text-muted-foreground">{tAnalytics('settingsHint')}</p>
-
-                {false && (
+                <div hidden>
                 <div className="border-t border-border pt-4">
                   <label
                     className={`flex items-center gap-3 ${!isAdmin || savingDiagnosticsConsent ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
@@ -6624,7 +6622,7 @@ export default function SettingsPage() {
                   </label>
                   <p className="text-xs text-muted-foreground mt-1">{t('storeDiagnosticsHint')}</p>
                 </div>
-                )}
+                </div>
 
               </div>
 
