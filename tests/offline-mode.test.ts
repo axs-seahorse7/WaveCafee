@@ -388,7 +388,7 @@ async function main() {
         globalThis.fetch = savedFetch;
         if (savedProcessType === undefined) delete (process as any).type;
         else (process as any).type = savedProcessType;
-        if (savedNodeEnv === undefined) process.env.NODE_ENV = 'test';
+        if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
         else process.env.NODE_ENV = savedNodeEnv;
         if (savedCi === undefined) delete process.env.CI;
         else process.env.CI = savedCi;
@@ -692,7 +692,7 @@ async function main() {
         );
       } finally {
         globalThis.fetch = savedFetch;
-        if (savedNodeEnv === undefined) process.env.NODE_ENV = 'test';
+        if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
         else process.env.NODE_ENV = savedNodeEnv;
         if (savedCi === undefined) delete process.env.CI;
         else process.env.CI = savedCi;
@@ -770,7 +770,7 @@ async function main() {
       } finally {
         await telemetry.stop();
         globalThis.fetch = savedFetch;
-        if (savedNodeEnv === undefined) process.env.NODE_ENV = 'test';
+        if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
         else process.env.NODE_ENV = savedNodeEnv;
         if (savedCi === undefined) delete process.env.CI;
         else process.env.CI = savedCi;
