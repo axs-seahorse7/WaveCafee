@@ -15,7 +15,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Cloud,
   Database,
   KeyRound,
   Search,
@@ -34,7 +33,6 @@ import {
   type Country,
 } from '@/lib/countries';
 import { TimeZoneSelect } from '@/components/TimeZoneSelect';
-import type { ProductAnalyticsLevel } from '@/components/analytics/ProductAnalyticsDialog';
 import { CurrencySelect } from '@/components/CurrencySelect';
 import { useLocale, useTranslations, type AppConfig } from 'use-intl';
 import { LANGUAGES, getBrowserLanguage, type Language } from '@/lib/i18n';
@@ -132,7 +130,6 @@ export default function SetupPage() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [productUpdates, setProductUpdates] = useState(false);
   const [marketing, setMarketing] = useState(false);
-  const [analyticsLevel, setAnalyticsLevel] = useState<ProductAnalyticsLevel | null>(null);
   const passwordsEntered = form.password.length > 0 && form.confirmPassword.length > 0;
   const passwordsMatch = !passwordsEntered || form.password === form.confirmPassword;
   const ownerEmail = form.email.trim().toLowerCase();
@@ -150,13 +147,10 @@ export default function SetupPage() {
   const ownerApprovalPinValid =
     /^\d{4,6}$/.test(ownerApprovalPin) && ownerApprovalPin === ownerApprovalPinConfirm;
 
-  const cloudEnabled = true;
-  const [cloudServerUrl, setCloudServerUrl] = useState(DEFAULT_CLOUD_SERVER_URL);
 
   const isPasswordValid = validatePassword;
   const passwordMeetsRequirements = form.password.length === 0 || isPasswordValid(form.password);
   const t = useTranslations('setup');
-  const tAnalytics = useTranslations('productAnalytics');
   const tSettings = useTranslations('settings');
   const tRestore = useTranslations('restore');
   const tCommon = useTranslations('common');
@@ -310,10 +304,6 @@ export default function SetupPage() {
       toast.error(t('errorTermsRequired'));
       return false;
     }
-    if (!analyticsLevel) {
-      toast.error(tAnalytics('choiceRequired'));
-      return false;
-    }
     return true;
   };
 
@@ -342,24 +332,6 @@ export default function SetupPage() {
       toast.error(t('ownerApprovalPinRequired'));
       setStep(2);
       return;
-    }
-
-    if (cloudEnabled && cloudServerUrl.trim()) {
-      try {
-        const parsed = new URL(cloudServerUrl.trim());
-        const localHttp =
-          parsed.protocol === 'http:' &&
-          ['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname);
-        if (parsed.protocol !== 'https:' && !localHttp) {
-          toast.error(t('cloudUrlHttpsRequired'));
-          setStep(5);
-          return;
-        }
-      } catch {
-        toast.error(t('cloudUrlInvalid'));
-        setStep(5);
-        return;
-      }
     }
 
     if (!isValidInstagramUsername(form.instagram_handle)) {
@@ -393,11 +365,8 @@ export default function SetupPage() {
         master_pin: masterPinAvailable ? masterPin : undefined,
         owner_approval_pin: ownerApprovalPin,
         owner_approval_pin_confirmation: ownerApprovalPinConfirm,
-        cloud_sync_enabled: true,
-        cloud_server_url: cloudServerUrl.trim() || DEFAULT_CLOUD_SERVER_URL,
         email_product_updates: productUpdates,
         email_marketing: marketing,
-        product_analytics_level: analyticsLevel ?? undefined,
         ...countryPayload,
       });
       completeSetup();
@@ -427,7 +396,7 @@ export default function SetupPage() {
         </div>
 
         <div className="flex justify-center gap-2 mb-6">
-          {[1, 2, 3, 4, 5, 6].map((s) => (
+          {[1, 2, 3, 4, 5].map((s) => (
             <div
               key={s}
               className={`w-3 h-3 rounded-full transition-colors ${
@@ -962,59 +931,6 @@ export default function SetupPage() {
                     </span>
                   </label>
 
-                  <fieldset
-                    className="space-y-3 rounded-lg border border-border px-3 py-3 text-sm"
-                    data-testid="setup-analytics-choice"
-                  >
-                    <legend className="px-1 font-medium text-foreground">
-                      {tAnalytics('title')}
-                    </legend>
-                    <p className="text-muted-foreground">{tAnalytics('intro')}</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {(['full', 'anonymous'] as const).map((level) => (
-                        <label
-                          key={level}
-                          className={`cursor-pointer rounded-lg border p-3 focus-within:ring-2 focus-within:ring-brand ${
-                            analyticsLevel === level ? 'border-brand bg-brand/5' : 'border-border'
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="setup-analytics-level"
-                            value={level}
-                            checked={analyticsLevel === level}
-                            onChange={() => setAnalyticsLevel(level)}
-                            className="sr-only"
-                          />
-                          <span className="block font-medium text-foreground">
-                            {tAnalytics(level === 'full' ? 'linkEmail' : 'keepAnonymous')}
-                          </span>
-                          <span className="mt-1 block text-xs text-muted-foreground">
-                            {tAnalytics(level === 'full' ? 'fullHint' : 'anonymousHint')}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        {tAnalytics('errorsTitle')}:
-                      </span>{' '}
-                      {tAnalytics('errorsBody')}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{tAnalytics('neverSee')}</p>
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-                      <input
-                        type="radio"
-                        name="setup-analytics-level"
-                        value="off"
-                        checked={analyticsLevel === 'off'}
-                        onChange={() => setAnalyticsLevel('off')}
-                        className="h-3.5 w-3.5"
-                      />
-                      {tAnalytics('dontShare')}
-                    </label>
-                    <p className="text-xs text-muted-foreground">{tAnalytics('changeLater')}</p>
-                  </fieldset>
 
                   <div className="space-y-3 rounded-lg border border-border px-3 py-3 text-sm">
                     <p className="font-medium text-foreground">{t('emailCommunicationTitle')}</p>
@@ -1045,7 +961,6 @@ export default function SetupPage() {
                       ownerEmailInvalid ||
                       !passwordsMatch ||
                       !termsAccepted ||
-                      !analyticsLevel ||
                       !isPasswordValid(form.password)
                     }
                     className="w-full"
@@ -1129,65 +1044,6 @@ export default function SetupPage() {
               <div className="space-y-6">
                 <button
                   onClick={() => setStep(4)}
-                  className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <ArrowLeft className="w-4 h-4 rtl-flip" /> {t('back')}
-                </button>
-
-                <div className="text-center">
-                  <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center mx-auto mb-3">
-                    <Cloud className="w-5 h-5 text-primary" />
-                  </div>
-                  <h2 className="text-xl font-semibold mb-2">{t('cloudTitle')}</h2>
-                  <p className="text-muted-foreground text-sm">{t('cloudSubtitle')}</p>
-                </div>
-
-                <label className="flex items-start gap-3 cursor-pointer p-4 rounded-xl border-2 border-gray-200">
-                  <input
-                    type="checkbox"
-                    checked={cloudEnabled}
-                    disabled
-                    className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                  />
-                  <span>
-                    <span className="font-medium text-foreground">
-                      {t('cloudManagedAutomaticallyTitle')}
-                    </span>
-                    <span className="block text-sm text-muted-foreground mt-1">
-                      {t('cloudManagedAutomaticallyDescription')}
-                    </span>
-                  </span>
-                </label>
-
-                {cloudEnabled && (
-                  <div className="space-y-2">
-                    <Label htmlFor="cloud-server-url">{t('cloudUrlLabel')}</Label>
-                    <Input
-                      id="cloud-server-url"
-                      type="url"
-                      value={cloudServerUrl}
-                      onChange={(e) => setCloudServerUrl(e.target.value)}
-                      placeholder={DEFAULT_CLOUD_SERVER_URL}
-                      dir="ltr"
-                    />
-                    <p className="text-xs text-muted-foreground">{t('cloudUrlHint')}</p>
-                  </div>
-                )}
-
-                <p className="text-xs text-muted-foreground bg-muted rounded-lg p-3">
-                  {cloudEnabled ? t('cloudRecoveryNoteEnabled') : t('cloudRecoveryNoteDisabled')}
-                </p>
-
-                <Button onClick={() => setStep(6)} className="w-full" size="lg">
-                  {t('continue')} <ArrowRight className="w-4 h-4 ms-2 rtl-flip" />
-                </Button>
-              </div>
-            )}
-
-            {step === 6 && (
-              <div className="space-y-6">
-                <button
-                  onClick={() => setStep(5)}
                   className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4 rtl-flip" /> {t('back')}
