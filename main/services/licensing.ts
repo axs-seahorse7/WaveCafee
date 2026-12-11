@@ -364,6 +364,7 @@ export function isLicenseProtectedOrderWrite(method: string, pathname: string): 
     /^\/api\/orders\/[^/]+\/items$/.test(normalizedPath) ||
     normalizedPath === '/api/held-orders' ||
     normalizedPath === '/api/integrations/v1/orders' ||
+    normalizedPath === '/api/integrations/v1/channel-orders' ||
     normalizedPath === '/api/channel-orders/simulate' ||
     /^\/api\/channel-orders\/[^/]+\/accept$/.test(normalizedPath)
   );
