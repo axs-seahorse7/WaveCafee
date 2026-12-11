@@ -22,4 +22,4 @@ jobs:
         run: |
           cd frontend
           npx oxfmt --write -- src/app/license/page.tsx src/components/layout/AuthGuard.tsx
-          git diff --no-ext-diff -- frontend/src/app/license/page.tsx frontend/src/components/layout/AuthGuard.tsx
+          git -C .. diff --no-ext-diff -- frontend/src/app/license/page.tsx frontend/src/components/layout/AuthGuard.tsx
