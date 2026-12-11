@@ -1,5 +1,6 @@
 /** PostHog project configuration. Without a token the client sends nothing. */
 
+import { app } from 'electron';
 import { isOfflineMode } from './offline-mode';
 import { getSettingValue } from '../db';
 import { isOfficialReleaseBuild, readBuildPostHogSettings } from './build-identity';
@@ -39,6 +40,7 @@ export type PostHogEnvironment = 'production' | 'development';
 export function postHogEnvironment(): PostHogEnvironment | null {
   // Network access is disabled in all app runtimes. The explicit test flag exists
   // only so isolated tests can exercise the legacy SDK against an intercepted fetch.
+  if (app.isPackaged) return null;
   if (process.env.NODE_ENV !== 'test' || process.env.WAVECAFEE_POSTHOG_TEST !== '1') return null;
   if (process.env.CI) return null;
   if (isOfflineMode()) return null;
