@@ -44,10 +44,7 @@ import {
 } from '../countries';
 import { countryConfirmationPatch } from '../services/country-provenance';
 import { VALID_SERVICE_MODELS } from '../services/service-model';
-import {
-  cloudSync,
-  CloudRequestError,
-} from '../services/cloud-sync';
+import { cloudSync, CloudRequestError } from '../services/cloud-sync';
 import { asyncHandler } from '../middleware/async-handler';
 import { handleRestoreFromPickedFile } from './database';
 import { getHttpRequestSignal } from '../shutdown';
