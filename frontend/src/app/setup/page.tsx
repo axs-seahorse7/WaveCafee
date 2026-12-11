@@ -1143,8 +1143,8 @@ export default function SetupPage() {
 
                 <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
                   Your café orders, bills, payments, inventory and sales reports remain on this
-                  computer. Legacy FloAdmin registration, remote reporting and remote commands
-                  are disabled.
+                  computer. Only subscription verification and application updates use
+                  WaveCafee services.
                 </p>
 
                 <Button onClick={() => setStep(6)} className="w-full" size="lg">
