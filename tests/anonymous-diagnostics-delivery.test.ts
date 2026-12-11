@@ -45,6 +45,7 @@ const { sendAnonymousDiagnosticReport } = require('../main/services/telemetry');
 
 async function main() {
   process.env.NODE_ENV = 'test';
+  delete process.env.CI;
   process.env.WAVECAFEE_TEST_TELEMETRY = '1';
   const window = new Date();
   window.setUTCMinutes(0, 0, 0);
