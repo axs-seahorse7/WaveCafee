@@ -63,6 +63,8 @@ export function isLicenseRequiredForCurrentBuild(): boolean {
   return (
     app.isPackaged &&
     process.env.NODE_ENV !== 'test' &&
+    process.env.ELECTRON_RUN_AS_NODE !== '1' &&
+    !process.env.FLO_DEV_USER_DATA &&
     !process.env.FLO_E2E_DB_PATH &&
     !isDemoMode()
   );
@@ -342,7 +344,8 @@ export function isLicenseProtectedOrderWrite(method: string, pathname: string): 
     normalizedPath === '/api/orders' ||
     /^\/api\/orders\/[^/]+\/items$/.test(normalizedPath) ||
     normalizedPath === '/api/held-orders' ||
-    normalizedPath === '/api/channel-orders'
+    normalizedPath === '/api/channel-orders/simulate' ||
+    /^\/api\/channel-orders\/[^/]+\/accept$/.test(normalizedPath)
   );
 }
 
