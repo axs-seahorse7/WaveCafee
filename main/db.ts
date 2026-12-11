@@ -10737,6 +10737,22 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
     },
   },
+  {
+    version: 141,
+    name: 'add_local_license_state',
+    up: () => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS license_state (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          token TEXT NOT NULL,
+          license_id TEXT NOT NULL,
+          remote_status TEXT NOT NULL DEFAULT 'unknown',
+          last_verified_at TEXT,
+          updated_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */
