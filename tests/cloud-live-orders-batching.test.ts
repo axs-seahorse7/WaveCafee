@@ -1,4 +1,3 @@
-process.env.NODE_ENV = 'test';
 /**
  * Tests for CloudSyncService live-orders batched decoration (ARCH-009a / Issue #1187).
  *
@@ -17,6 +16,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as assert from 'node:assert';
 
+process.env.NODE_ENV = 'test';
 const Module = require('module');
 const originalLoad = Module._load;
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-cloud-live-orders-'));
