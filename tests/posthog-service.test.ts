@@ -111,7 +111,8 @@ async function main() {
     // Verify FLO_POSTHOG_DEV=1 forwards usage events and checks without collector traffic.
     console.log('Testing PostHog dev opt-in behavior...');
 
-    process.env.NODE_ENV = 'development';
+    process.env.NODE_ENV = 'test';
+    process.env.WAVECAFEE_POSTHOG_TEST = '1';
     process.env.FLO_POSTHOG_DEV = '1';
     process.env.FLO_POSTHOG_DEV_TOKEN = 'phc_dev_test';
     delete process.env.FLO_TELEMETRY_DEV;
@@ -215,7 +216,8 @@ async function main() {
     assert.equal(collectorRequests.length, 0, 'No collector requests under CI');
     delete process.env.CI;
 
-    // Gate 4: NODE_ENV=test
+    // Gate 4: NODE_ENV=test without the isolated network test flag
+    delete process.env.WAVECAFEE_POSTHOG_TEST;
     process.env.NODE_ENV = 'test';
     collectorRequests.length = 0;
     clearCapturedEvents();
@@ -246,6 +248,7 @@ async function main() {
     globalThis.setInterval = originalSetInterval;
     delete process.env.FLO_POSTHOG_DEV;
     delete process.env.FLO_POSTHOG_DEV_TOKEN;
+    delete process.env.WAVECAFEE_POSTHOG_TEST;
     delete process.env.FLO_E2E_DB_PATH;
     try {
       closeDatabase();
