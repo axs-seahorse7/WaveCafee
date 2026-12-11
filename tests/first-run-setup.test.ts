@@ -114,11 +114,7 @@ async function main() {
   assert.equal(count('products'), 0, 'fresh install starts with no sample products');
   assert.equal(count('tables'), 0, 'fresh install starts with no sample tables');
   assert.equal(count('printers'), 0, 'fresh install starts with no default printer');
-  assert.equal(
-    setting('cloud_server_url'),
-    'https://blue.flopos.com/',
-    'cloud server URL is seeded',
-  );
+  assert.equal(setting('cloud_server_url'), '', 'legacy cloud server URL is not seeded');
   assert.match(
     setting('cloud_pos_hash') || '',
     /^pos_[a-f0-9]{40}$/,
@@ -430,8 +426,8 @@ async function main() {
     );
     assert.equal(
       profileRefreshes,
-      1,
-      'setup immediately refreshes the completed store profile in FloAdmin',
+      0,
+      'setup does not send the completed store profile to FloAdmin',
     );
     assert.equal(count('categories'), 2, 'express setup seeds minimal categories');
     assert.equal(count('products'), 4, 'express setup seeds minimal products');
@@ -481,30 +477,17 @@ async function main() {
     assert.equal(count('users'), 1, 'disabled setup still cannot create a third owner');
     console.log('   ✓ disabled setup returns 403 before timezone validation');
 
-    // Cloud v2 coordination is automatic for new installs.
-    // '1', not 'true' — cloud-sync.ts reads this key with a strict '1' check
-    // everywhere, matching FloAdmin's own `stores` table.
-    assert.equal(
-      setting('cloud_sync_enabled'),
-      '1',
-      'cloud coordination is enabled automatically on v2 setup',
-    );
-    assert.equal(
-      setting('cloud_server_url'),
-      'https://blue.flopos.com',
-      'cloud server URL keeps the default',
-    );
-    console.log('   ✓ setup endpoint enables cloud coordination automatically');
+    assert.equal(setting('cloud_sync_enabled'), '0');
+    assert.equal(setting('cloud_server_url'), '');
+    assert.equal(setting('cloud_services_disabled_by_user'), 'true');
+    console.log('   ✓ setup keeps legacy FloAdmin cloud services disabled');
   } finally {
     cloudSync.refreshRegistrationProfile = originalRefreshRegistrationProfile;
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  // ── Cloud services opt-in during first-run setup (#128) ──────────────────
-  // Exercises a second, independent fresh install so we can complete
-  // /setup/initialize with cloud_sync_enabled: true — the DB above already
-  // has its one allowed owner.
-  console.log('\n   Cloud services opt-in during setup');
+  // A second fresh install proves client-supplied legacy cloud settings are ignored.
+  console.log('\n   Legacy cloud settings remain disabled during setup');
   closeDatabase();
   fs.rmSync(testDir, { recursive: true, force: true });
   testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-first-run-cloud-'));
@@ -519,7 +502,7 @@ async function main() {
   } catch (error: any) {
     if (error?.code === 'EPERM' || error?.code === 'EACCES') {
       console.log(
-        '   ⚠ Skipping cloud opt-in assertions: local port binding is blocked in this environment.',
+        '   ⚠ Skipping legacy cloud setup assertions: local port binding is blocked in this environment.',
       );
       return;
     }
@@ -529,7 +512,7 @@ async function main() {
   const cloudBaseUrl = `http://127.0.0.1:${cloudAddress.port}/api/auth`;
 
   try {
-    const badUrl = await request(cloudBaseUrl, '/setup/initialize', {
+    const initialized = await request(cloudBaseUrl, '/setup/initialize', {
       method: 'POST',
       body: JSON.stringify({
         name: 'Cloud Owner',
@@ -543,50 +526,18 @@ async function main() {
         owner_approval_pin: '5678',
         owner_approval_pin_confirmation: '5678',
         cloud_sync_enabled: true,
-        cloud_server_url: 'not-a-valid-url',
+        cloud_server_url: 'https://blue.flopos.com/',
       }),
     });
     assert.equal(
-      badUrl.status,
-      400,
-      'an invalid cloud server URL is rejected when cloud sync is enabled',
-    );
-    assert.equal(count('users'), 0, 'no owner is created when the cloud server URL is invalid');
-    console.log('   ✓ setup rejects an invalid cloud server URL when cloud sync is enabled');
-
-    const enabled = await request(cloudBaseUrl, '/setup/initialize', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: 'Cloud Owner',
-        email: 'cloud-owner@example.com',
-        password: 'TestPass123',
-        business_type: 'restaurant',
-        setup_profile: 'empty',
-        service_model: 'qsr',
-        terms_accepted: true,
-        country: 'US',
-        owner_approval_pin: '5678',
-        owner_approval_pin_confirmation: '5678',
-        cloud_sync_enabled: true,
-        cloud_server_url: 'https://cloud.example.test/relay',
-      }),
-    });
-    assert.equal(
-      enabled.status,
+      initialized.status,
       200,
-      `setup succeeds with a valid custom cloud server URL (got ${enabled.status}, ${JSON.stringify(enabled.data)})`,
+      'setup succeeds while ignoring legacy cloud settings from the client',
     );
-    assert.equal(
-      setting('cloud_sync_enabled'),
-      '1',
-      'cloud sync is enabled when requested at setup',
-    );
-    assert.equal(
-      setting('cloud_server_url'),
-      'https://cloud.example.test/relay',
-      'the custom cloud server URL is persisted, normalized',
-    );
-    console.log('   ✓ setup persists an explicit cloud_sync_enabled + custom cloud_server_url');
+    assert.equal(setting('cloud_sync_enabled'), '0');
+    assert.equal(setting('cloud_server_url'), '');
+    assert.equal(setting('cloud_services_disabled_by_user'), 'true');
+    console.log('   ✓ client payload cannot re-enable FloAdmin cloud services');
   } finally {
     await new Promise<void>((resolve) => cloudServer.close(() => resolve()));
   }
