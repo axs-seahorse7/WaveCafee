@@ -136,6 +136,10 @@ export function getInstallSource(): InstallSource {
 }
 
 export function isTelemetrySuppressed(): boolean {
+  // Packaged WaveCafee applications never send the legacy Flo collector events,
+  // even if the parent process supplies NODE_ENV=test and a developer override.
+  if (isPackagedRun()) return true;
+
   // Offline, CI, and E2E environments always suppress network traffic.
   if (
     isOfflineMode() ||
