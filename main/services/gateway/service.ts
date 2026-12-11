@@ -21,6 +21,7 @@ import { isLocalDevelopmentUrl, publicLookup } from '../../security/outbound-url
 import { recordAudit } from '../audit-log';
 import { assertOnlineAllowed, getOfflineModeAbortSignal, isOfflineMode } from '../offline-mode';
 import { gatewayConnector } from './connector';
+import { isLegacyFloServiceAllowed } from '../legacy-flo-service-policy';
 import {
   deleteCredential,
   readCredential,
@@ -59,6 +60,9 @@ async function call(
   token: string,
   body?: unknown,
 ): Promise<Call> {
+  if (!isLegacyFloServiceAllowed()) {
+    throw new GatewayServiceError(503, 'gateway_unreachable', 'The WaveCafee ordering gateway is not configured');
+  }
   const validBase = normalizeGatewayUrl(base);
   if (!validBase) {
     throw new GatewayServiceError(502, 'gateway_unreachable', 'The gateway could not be reached');
@@ -136,6 +140,9 @@ async function call(
 }
 
 function requireOnline(): void {
+  if (!isLegacyFloServiceAllowed()) {
+    throw new GatewayServiceError(503, 'gateway_unreachable', 'The WaveCafee ordering gateway is not configured');
+  }
   if (isDemoMode()) {
     throw new GatewayServiceError(403, 'offline_mode', 'Online ordering is off in Demo mode');
   }
