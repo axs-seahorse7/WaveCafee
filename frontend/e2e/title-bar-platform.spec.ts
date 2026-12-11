@@ -225,6 +225,7 @@ test('browser Electron fixture exposes the complete renderer API and explicit in
     updateStatus: await window.electronAPI?.getUpdateStatus(),
   }));
   expect(contract.keys).toEqual([
+    'activateLicense',
     'backupDatabase',
     'checkForUpdates',
     'dbApplySafeFixes',
@@ -236,6 +237,7 @@ test('browser Electron fixture exposes the complete renderer API and explicit in
     'getAutoUpdateCheck',
     'getBetaChannel',
     'getKdsInfo',
+    'getLicenseStatus',
     'getLogTail',
     'getMasterPinStatus',
     'getPrinters',
@@ -253,6 +255,7 @@ test('browser Electron fixture exposes the complete renderer API and explicit in
     'platform',
     'rasterizeKotDocument',
     'rasterizePrintDocument',
+    'refreshLicense',
     'restartAndInstall',
     'restoreBackup',
     'setAutoUpdateCheck',
