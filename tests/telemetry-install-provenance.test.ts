@@ -107,6 +107,7 @@ function restore(): void {
 
 async function main() {
   process.env.NODE_ENV = 'test';
+  delete process.env.CI;
   for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
 
   console.log('Telemetry run mode and install source detection');
