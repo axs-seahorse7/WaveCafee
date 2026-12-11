@@ -2,7 +2,7 @@
 
 import { isOfflineMode } from './offline-mode';
 import { getSettingValue } from '../db';
-import { readBuildPostHogSettings } from './build-identity';
+import { isOfficialReleaseBuild, readBuildPostHogSettings } from './build-identity';
 
 export const POSTHOG_PROJECT_TOKEN_SETTING = 'posthog_project_token';
 export const POSTHOG_HOST_SETTING = 'posthog_host';
@@ -37,8 +37,16 @@ export type PostHogEnvironment = 'production' | 'development';
  * Test suites run as plain Node, so they never connect even with a stubbed isPackaged.
  */
 export function postHogEnvironment(): PostHogEnvironment | null {
-  // The legacy Flo/PostHog project is never contacted by WaveCafee.
-  return null;
+  // Network access is disabled in all app runtimes. The explicit test flag exists
+  // only so isolated tests can exercise the legacy SDK against an intercepted fetch.
+  if (process.env.NODE_ENV !== 'test' || process.env.WAVECAFEE_POSTHOG_TEST !== '1') return null;
+  if (process.env.CI) return null;
+  if (isOfflineMode()) return null;
+  if (process.env.E2E_TASK_LOCAL_PORTS) return null;
+  if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1') return null;
+  if ((process as NodeJS.Process & { type?: string }).type !== 'browser') return null;
+  if (process.env.FLO_POSTHOG_DEV === '1') return 'development';
+  return isOfficialReleaseBuild() ? 'production' : null;
 }
 
 export function postHogNetworkSuppressed(): boolean {
