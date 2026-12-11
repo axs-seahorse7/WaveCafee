@@ -93,6 +93,7 @@ async function main(): Promise<void> {
   const priorE2ePorts = process.env.E2E_TASK_LOCAL_PORTS;
   const priorSkipNetwork = process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
   const priorPostHogDev = process.env.FLO_POSTHOG_DEV;
+  const priorWavecafeePostHogTest = process.env.WAVECAFEE_POSTHOG_TEST;
   const priorProcessType = (process as NodeJS.Process & { type?: string }).type;
   const originalFetch = globalThis.fetch;
   const originalError = console.error;
@@ -168,7 +169,8 @@ async function main(): Promise<void> {
 
   try {
     delete process.env.CI;
-    delete process.env.NODE_ENV;
+    process.env.NODE_ENV = 'test';
+    process.env.WAVECAFEE_POSTHOG_TEST = '1';
     delete process.env.FLO_MATRIX_OFFLINE;
     delete process.env.E2E_TASK_LOCAL_PORTS;
     delete process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
@@ -372,6 +374,8 @@ async function main(): Promise<void> {
     else process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK = priorSkipNetwork;
     if (priorPostHogDev === undefined) delete process.env.FLO_POSTHOG_DEV;
     else process.env.FLO_POSTHOG_DEV = priorPostHogDev;
+    if (priorWavecafeePostHogTest === undefined) delete process.env.WAVECAFEE_POSTHOG_TEST;
+    else process.env.WAVECAFEE_POSTHOG_TEST = priorWavecafeePostHogTest;
     if (priorProcessType === undefined) {
       delete (process as NodeJS.Process & { type?: string }).type;
     } else {
