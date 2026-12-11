@@ -48,7 +48,7 @@ export function postHogEnvironment(): PostHogEnvironment | null {
   }
   if (
     process.env.NODE_ENV === 'test' &&
-    process.env.WAVECAFEE_TEST_LEGACY_COLLECTORS === '1'
+    process.env.WAVECAFEE_TEST_POSTHOG === '1'
   ) {
     return 'development';
   }
