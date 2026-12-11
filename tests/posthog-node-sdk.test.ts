@@ -18,7 +18,7 @@ Module._load = function (request: string) {
   if (request === 'electron') {
     return {
       app: {
-        isPackaged: true,
+        isPackaged: false,
         getPath: () => testDir,
         getVersion: () => '3.14.12',
       },
