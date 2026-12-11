@@ -2004,8 +2004,6 @@ export default function SettingsPage() {
   const [cloudPrivacyHydrated, setCloudPrivacyHydrated] = useState(false);
 
   const [savingCloud, setSavingCloud] = useState(false);
-  const [registeringCloud, setRegisteringCloud] = useState(false);
-  const [showInitializeCloudConfirm, setShowInitializeCloudConfirm] = useState(false);
 
   const cloudServicesStopped = cloudStatus.cloud_services_disabled_by_user;
   const cloudDeletionFinal =
@@ -3388,71 +3386,7 @@ export default function SettingsPage() {
     setCloudSettings(savedCloudSettings);
   };
 
-  const registerCloud = async (email: string) => {
-    if (!canManageCloud) return;
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    setRegisteringCloud(true);
-    try {
-      const res = await api.post('/settings/cloud/register', { email });
-      if (getActiveTenantId() !== tenantId) return;
-      const registrationStatus = res.data.cloud_registration_status || 'unregistered';
-      cloudRegistrationStatus.current = registrationStatus;
-      cloudHydrationGeneration.current += 1;
-      cloudHydrated.current = false;
-      cloudHydrationSucceeded.current = false;
-      cloudHydrationPromise.current = null;
-      const nextCloudStatus = {
-        cloud_registration_status: registrationStatus,
-        cloud_services_disabled_by_user: !!res.data.cloud_services_disabled_by_user,
-        cloud_connected: !!res.data.cloud_connected,
-        cloud_last_heartbeat: res.data.cloud_last_heartbeat || null,
-        cloud_last_error: res.data.cloud_last_error || null,
-        cloud_deletion_status: res.data.cloud_deletion_status || '',
-      };
-      setCloudStatus(nextCloudStatus);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionStatus(tenantId, nextCloudStatus);
-      setCloudSettings((prev) => ({
-        ...prev,
-        cloud_api_key: res.data.cloud_api_key || prev.cloud_api_key,
-        cloud_store_id: res.data.cloud_store_id || prev.cloud_store_id,
-      }));
-      await fetchCloudAccount();
-      if (getActiveTenantId() !== tenantId) return;
-      notifyCloudAccountStatusChanged();
-      if (registrationStatus === 'registered') {
-        const mobileAccessKeys = [`${tenantId}:mobile-access`, `${tenantId}:mobile-access:status`];
-        mobileAccessKeys.forEach((key) => {
-          settingsTabLoadControllers.current.get(key)?.abort();
-          settingsTabLoadControllers.current.delete(key);
-          settingsTabLoadPromises.current.delete(key);
-          loadedSettingsTabs.current.delete(key);
-        });
-        if (activeTabRef.current === 'mobile-access') {
-          const controller = new AbortController();
-          mobileAccessRequestController.current = controller;
-          try {
-            await startSettingsTabLoad('mobile-access', controller);
-          } finally {
-            if (mobileAccessRequestController.current === controller) {
-              mobileAccessRequestController.current = null;
-            }
-            controller.abort();
-          }
-        }
-        if (getActiveTenantId() === tenantId) {
-          toast.success(t('cloudRegistrationSuccess'));
-        }
-      }
-    } catch (error) {
-      if (isRequestCancelled(error)) return;
-      if (getActiveTenantId() === tenantId) {
-        toast.error(t('cloudRegistrationFailed'));
-      }
-    } finally {
-      setRegisteringCloud(false);
-    }
-  };
+
 
   const saveAnalyticsLevel = async (level: ProductAnalyticsLevel) => {
     if (!isAdmin) return;
@@ -6543,7 +6477,6 @@ export default function SettingsPage() {
                   <p className="text-xs text-muted-foreground mt-1">{t('storeDiagnosticsHint')}</p>
                 </div>
               </div>
-
             </SettingsTabShell>
           </TabsContent>
 
@@ -7113,35 +7046,6 @@ export default function SettingsPage() {
         onDone={() => void fetchStations()}
       />
       {ConfirmDialog}
-
-      {/* Initialize Cloud Disclaimer Dialog */}
-      <Dialog open={showInitializeCloudConfirm} onOpenChange={setShowInitializeCloudConfirm}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('cloudInitializeDialogTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('cloudInitializeDialogBody')}
-              <br />
-              <br />
-              {t('cloudInitializeDialogBody2')}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowInitializeCloudConfirm(false)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              disabled={registeringCloud}
-              onClick={() => {
-                setShowInitializeCloudConfirm(false);
-                registerCloud('');
-              }}
-            >
-              {registeringCloud ? t('registering') : t('cloudInitializeAccept')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <MasterPinPrompt
         open={pinGate !== null}
