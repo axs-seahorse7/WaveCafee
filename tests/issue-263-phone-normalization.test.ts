@@ -522,7 +522,7 @@ describe('Issue #263: Phone Normalization, Validation, and Privacy', () => {
     };
 
     try {
-      process.env.FLO_TELEMETRY_DEV = '1';
+      process.env.WAVECAFEE_TEST_TELEMETRY = '1';
       const delivered = await sendEvent('app_launch');
       assert.equal(delivered, true);
       assert.equal(sentUrl, TELEMETRY_URL);
@@ -540,7 +540,7 @@ describe('Issue #263: Phone Normalization, Validation, and Privacy', () => {
       assert.equal('business_phone' in payload, false);
       assert.equal('contact_phone' in payload, false);
     } finally {
-      delete process.env.FLO_TELEMETRY_DEV;
+      delete process.env.WAVECAFEE_TEST_TELEMETRY;
       globalThis.fetch = originalFetch;
     }
   });
