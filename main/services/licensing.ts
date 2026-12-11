@@ -56,6 +56,7 @@ type CloudVerifyResponse = {
 };
 
 let cloudCheckTimer: ReturnType<typeof setInterval> | null = null;
+let cloudCheckInFlight: Promise<LicenseStatus> | null = null;
 let lastCloudCheckUnavailable = false;
 
 export function isLicenseRequiredForCurrentBuild(): boolean {
@@ -349,16 +350,26 @@ export function isLicenseActiveForNewOrders(): boolean {
   }
 }
 
+function runCloudCheck(): Promise<LicenseStatus> {
+  if (!cloudCheckInFlight) {
+    cloudCheckInFlight = refreshLicenseFromCloud().finally(() => {
+      cloudCheckInFlight = null;
+    });
+  }
+  return cloudCheckInFlight;
+}
+
 export function startLicenseService(): void {
   if (!isLicenseRequiredForCurrentBuild() || cloudCheckTimer) return;
-  void refreshLicenseFromCloud();
+  void runCloudCheck();
   cloudCheckTimer = setInterval(() => {
-    void refreshLicenseFromCloud();
+    void runCloudCheck();
   }, CLOUD_CHECK_INTERVAL_MS);
   cloudCheckTimer.unref?.();
 }
 
-export function stopLicenseService(): void {
+export async function stopLicenseService(): Promise<void> {
   if (cloudCheckTimer) clearInterval(cloudCheckTimer);
   cloudCheckTimer = null;
+  await cloudCheckInFlight?.catch(() => undefined);
 }
