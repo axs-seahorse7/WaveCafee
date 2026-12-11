@@ -18,6 +18,7 @@ import { isOperationReference, serializeOperationFailure } from '../lib/operatio
 import { getBuildIdentity } from './build-identity';
 import { getOfflineModeAbortSignal, isOfflineMode, onOfflineModeEnabled } from './offline-mode';
 import { postHogNetworkSuppressed } from './posthog-config';
+import { isLegacyFloServiceAllowed } from './legacy-flo-service-policy';
 
 export const TELEMETRY_URL = 'https://telemetry.flopos.com/collect';
 
@@ -165,7 +166,7 @@ export function isTelemetrySuppressed(): boolean {
 }
 
 function matrixOffline(): boolean {
-  return isTelemetrySuppressed();
+  return isTelemetrySuppressed() || !isLegacyFloServiceAllowed();
 }
 
 function trackTelemetry<T>(operation: Promise<T>): Promise<T> {
@@ -242,7 +243,7 @@ function runPostHogDailyChecks(): void {
 }
 
 export function sendEvent(eventType: string, payload?: Record<string, unknown>): Promise<boolean> {
-  if (telemetryStopping) return Promise.resolve(false);
+  if (telemetryStopping || !isLegacyFloServiceAllowed()) return Promise.resolve(false);
   mirrorToPostHog(eventType, payload);
   if (matrixOffline()) return Promise.resolve(false);
   return trackTelemetry(sendEventImpl(eventType, payload));
@@ -463,6 +464,12 @@ function armDailyChecks(): void {
 
 export const telemetry = {
   start(): void {
+    if (!isLegacyFloServiceAllowed()) {
+      telemetryStopping = true;
+      if (dailyPingTimer) clearInterval(dailyPingTimer);
+      dailyPingTimer = null;
+      return;
+    }
     telemetryStopping = false;
     telemetryStopPromise = null;
     try {
@@ -477,6 +484,7 @@ export const telemetry = {
     armDailyChecks();
   },
   resumeDailyChecks(): void {
+    if (!isLegacyFloServiceAllowed()) return;
     telemetryStopping = false;
     telemetryStopPromise = null;
     try {
