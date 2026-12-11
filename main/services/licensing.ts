@@ -148,8 +148,7 @@ export function verifyLicenseToken(
 
   const signatureValid = publicKeys.some(
     (key) =>
-      key.asymmetricKeyType === 'ed25519' &&
-      verifySignature(null, payloadBytes, key, signature),
+      key.asymmetricKeyType === 'ed25519' && verifySignature(null, payloadBytes, key, signature),
   );
   if (!signatureValid) {
     throw new Error('The license signature is invalid or was issued by an unknown key');
