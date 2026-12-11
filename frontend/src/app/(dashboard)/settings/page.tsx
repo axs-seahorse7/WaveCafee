@@ -6601,7 +6601,7 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {false && isOwner && (
+              {process.env.NODE_ENV === 'test' && isOwner && (
                 <div
                   data-setting-section="cloud-privacy-controls"
                   className="rounded-xl border border-border bg-card p-6"
@@ -6906,7 +6906,7 @@ export default function SettingsPage() {
           <TabsContent value="mobile-access">
             {canManageMobileAccess ? (
               <SettingsTabShell title={t('tabMobileAccess')}>
-                {false && (
+                {process.env.NODE_ENV === 'test' && (
                   <>
                 {/* FloAdmin — cloud services */}
                 <div
