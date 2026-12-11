@@ -126,8 +126,6 @@ export default function SetupPage() {
     instagram_handle: '',
   });
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [productUpdates, setProductUpdates] = useState(false);
-  const [marketing, setMarketing] = useState(false);
   const [analyticsLevel, setAnalyticsLevel] = useState<ProductAnalyticsLevel | null>(null);
   const passwordsEntered = form.password.length > 0 && form.confirmPassword.length > 0;
   const passwordsMatch = !passwordsEntered || form.password === form.confirmPassword;
@@ -368,8 +366,6 @@ export default function SetupPage() {
         master_pin: masterPinAvailable ? masterPin : undefined,
         owner_approval_pin: ownerApprovalPin,
         owner_approval_pin_confirmation: ownerApprovalPinConfirm,
-        email_product_updates: productUpdates,
-        email_marketing: marketing,
         product_analytics_level: analyticsLevel ?? undefined,
         ...countryPayload,
       });
@@ -988,29 +984,6 @@ export default function SetupPage() {
                     </label>
                     <p className="text-xs text-muted-foreground">{tAnalytics('changeLater')}</p>
                   </fieldset>
-
-                  <div className="space-y-3 rounded-lg border border-border px-3 py-3 text-sm">
-                    <p className="font-medium text-foreground">{t('emailCommunicationTitle')}</p>
-                    <p className="text-muted-foreground">{t('emailCommunicationDescription')}</p>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        checked={productUpdates}
-                        onChange={(e) => setProductUpdates(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                      />
-                      <span>{t('productUpdatesOptional')}</span>
-                    </label>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        checked={marketing}
-                        onChange={(e) => setMarketing(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                      />
-                      <span>{t('marketingOptional')}</span>
-                    </label>
-                  </div>
 
                   <Button
                     type="submit"
