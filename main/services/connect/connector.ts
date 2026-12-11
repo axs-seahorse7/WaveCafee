@@ -39,6 +39,7 @@ import { onDatabaseReplaced, withDatabaseRequest } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { LIVE_REPORT_VIEWS, readLiveReportProfile, runLiveReport } from '../live-reports';
 import { isOfflineMode, onOfflineModeDisabled, onOfflineModeEnabled } from '../offline-mode';
+import { isLegacyFloServiceAllowed } from '../legacy-flo-service-policy';
 import { encryptReport, wrapForQr } from './crypto';
 import {
   readCredential,
@@ -127,6 +128,10 @@ export class ConnectConnector {
 
   /** Starts watching for the conditions to connect. Nothing connects until the owner turns FloConnect on. */
   start(): void {
+    if (!isLegacyFloServiceAllowed()) {
+      this.stop();
+      return;
+    }
     if (this.running) return;
     this.running = true;
     this.unsubscribe = [
