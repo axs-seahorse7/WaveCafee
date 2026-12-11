@@ -12,7 +12,7 @@ const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-offline-mode-'));
 Module._load = function (request: string) {
   if (request === 'electron')
     return {
-      app: { isPackaged: true, getPath: () => testDir, getVersion: () => 'test' },
+      app: { isPackaged: false, getPath: () => testDir, getVersion: () => 'test' },
       safeStorage: {
         isEncryptionAvailable: () => true,
         encryptString: (v: string) => Buffer.from(v, 'utf8'),
