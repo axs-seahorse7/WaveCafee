@@ -44,6 +44,7 @@ import { computeTaxPackUpdates, fetchRemoteTaxPackCatalog } from './tax-packs/ca
 import { startServer, stopServer, getLocalIP, isServerRunning, getServerPort } from './server';
 import { cloudSync } from './services/cloud-sync';
 import { isOfflineMode, onOfflineModeEnabled } from './services/offline-mode';
+import { startLicenseService, stopLicenseService } from './services/licensing';
 import { telemetry } from './services/telemetry';
 import { capturePostHogException, startPostHog, stopPostHog } from './services/posthog';
 import {
@@ -1658,6 +1659,7 @@ async function initialize(): Promise<void> {
       await waitForPaint();
       console.log('[Flo] Initializing database...');
       initDatabase();
+      startLicenseService();
       autoRepairSchemaDrift();
       if (isDemoMode()) applyDemoSeed();
       else recordPendingModeEvents();
@@ -2022,6 +2024,7 @@ const cleanupCoordinator = createShutdownCoordinator(
       },
     },
     { name: 'raster surface', run: () => destroySharedRasterRenderer() },
+    { name: 'license service', run: () => stopLicenseService(), blocksDatabase: true },
     // HTTPS fronts forward to the HTTP listeners, so they drain first.
     { name: 'Secure Network', run: () => stopSecureNetwork(), blocksDatabase: true },
     // Drain Server App before shutting down main API.
