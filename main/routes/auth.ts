@@ -47,8 +47,6 @@ import { VALID_SERVICE_MODELS } from '../services/service-model';
 import {
   cloudSync,
   CloudRequestError,
-  DEFAULT_CLOUD_SERVER_URL,
-  normalizeCloudServerUrl,
 } from '../services/cloud-sync';
 import { asyncHandler } from '../middleware/async-handler';
 import { handleRestoreFromPickedFile } from './database';
@@ -65,10 +63,7 @@ import {
 } from '../services/authorization';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import { capturePostHogUsage, syncPostHogIdentity } from '../services/posthog';
-import {
-  PRODUCT_ANALYTICS_LEVEL_SETTING,
-  parseProductAnalyticsLevel,
-} from '../services/posthog-identity';
+import { PRODUCT_ANALYTICS_LEVEL_SETTING } from '../services/posthog-identity';
 import { recordAudit } from '../services/audit-log';
 import { recordPasswordLogin } from '../services/login-audit';
 
@@ -1724,14 +1719,9 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       master_pin,
       owner_approval_pin,
       owner_approval_pin_confirmation,
-      cloud_server_url,
-      email_product_updates,
-      email_marketing,
-      product_analytics_level,
     } = req.body;
-    // Without a choice the store shares anonymously and the owner is asked after setup.
-    const analyticsLevel = parseProductAnalyticsLevel(product_analytics_level);
-    const telemetryChoice = analyticsLevel === 'off' ? 'false' : 'true';
+    // Packaged WaveCafee builds keep analytics and legacy Flo cloud services disabled.
+    const telemetryChoice = 'false';
     const email = normalizeEmail(req.body.email);
     // Regional settings come from signup, never from a fallback — see
     // docs/reference/product-invariants.md. There is no default country.
@@ -1826,19 +1816,6 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Invalid service model' });
     }
 
-    // New installs start with cloud coordination enabled.
-    const cloudSyncEnabled = true;
-    let normalizedCloudServerUrl: string | undefined;
-    if (cloudSyncEnabled) {
-      try {
-        normalizedCloudServerUrl = normalizeCloudServerUrl(
-          cloud_server_url || DEFAULT_CLOUD_SERVER_URL,
-        );
-      } catch {
-        return res.status(400).json({ error: 'Cloud server URL must be a valid HTTPS URL' });
-      }
-    }
-
     let userId = '';
     const hashedPassword = bcrypt.hashSync(password, 10);
     const hashedApprovalPin = bcrypt.hashSync(ownerApprovalPin, 10);
@@ -1907,17 +1884,19 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
         ),
         anonymous_data_consent: telemetryChoice,
         telemetry_enabled: telemetryChoice,
-        ...(analyticsLevel ? { [PRODUCT_ANALYTICS_LEVEL_SETTING]: analyticsLevel } : {}),
-        telemetry_scope:
-          'usage_stats,country,app_version,platform,session_duration,feature_usage,error_diagnostics',
+        [PRODUCT_ANALYTICS_LEVEL_SETTING]: 'off',
+        telemetry_scope: '',
+        diagnostics_transmission_enabled: 'false',
         split_checks_enabled: 'false',
-        // '1'/'0', not 'true'/'false' — mirrors FloAdmin's own `stores` table and
-        // matches how cloud-sync.ts reads this key everywhere else.
-        cloud_sync_enabled: cloudSyncEnabled ? '1' : '0',
-        cloud_server_url: normalizedCloudServerUrl || DEFAULT_CLOUD_SERVER_URL,
-        email_product_updates: email_product_updates === true ? 'true' : 'false',
-        email_marketing: email_marketing === true ? 'true' : 'false',
-        cloud_services_disabled_by_user: 'false',
+        // WaveCafee first-run setup is local-first. License verification and
+        // release updates use WaveCafee-owned endpoints, not FloAdmin cloud sync.
+        cloud_sync_enabled: '0',
+        cloud_reports_enabled: '0',
+        cloud_command_polling_enabled: '0',
+        cloud_server_url: '',
+        email_product_updates: 'false',
+        email_marketing: 'false',
+        cloud_services_disabled_by_user: 'true',
       });
 
       if (!pendingCurrencyReset) {
@@ -1940,17 +1919,6 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       });
     })();
 
-    // Reload cloud sync and registration profile immediately after setup.
-    try {
-      cloudSync.reload();
-    } catch (error) {
-      console.warn('[Auth] Cloud settings reload deferred after setup:', error);
-    }
-    try {
-      cloudSync.refreshRegistrationProfile();
-    } catch (error) {
-      console.warn('[Auth] Cloud registration profile refresh deferred after setup:', error);
-    }
     syncPostHogIdentity();
     capturePostHogUsage('setup_completed', {
       setup_profile: normalizedSetupProfile,
