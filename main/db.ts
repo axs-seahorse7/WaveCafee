@@ -10783,6 +10783,8 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
         cloud_last_sync: '',
         cloud_last_heartbeat: '',
         cloud_last_error: '',
+        email_product_updates: 'false',
+        email_marketing: 'false',
       };
       // Remove unknown/obsolete FloAdmin settings too, not just the keys known
       // to this version. The cloud_ namespace belongs to the retired adapter.
