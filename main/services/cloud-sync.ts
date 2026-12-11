@@ -33,6 +33,7 @@ import { getTenantCurrency } from './refund';
 import { getCurrencyMinorUnitFactor } from '../countries';
 import * as liveReports from './live-reports';
 import { assertOnlineAllowed, isOfflineMode } from './offline-mode';
+import { isLegacyFloServiceAllowed } from './legacy-flo-service-policy';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 
 export const DEFAULT_CLOUD_SERVER_URL = 'https://blue.flopos.com/';
@@ -926,6 +927,12 @@ export class CloudSyncService {
   private runtimeStarted = false;
 
   start() {
+    if (!isLegacyFloServiceAllowed()) {
+      this.stop();
+      this.runtimeStarted = false;
+      this.settings = null;
+      return;
+    }
     if (this.cloudDeletionInProgress) return;
     this.shutdownRequested = false;
     this.shutdownPromise = null;
@@ -940,6 +947,11 @@ export class CloudSyncService {
   }
 
   reload() {
+    if (!isLegacyFloServiceAllowed()) {
+      this.stop();
+      this.settings = null;
+      return;
+    }
     if (this.cloudDeletionInProgress || this.shutdownRequested) return;
     this.stop();
     if (isOfflineMode()) return;
@@ -1065,6 +1077,7 @@ export class CloudSyncService {
 
   /** Returns whether cloud account features are available and enabled by the user. */
   isCloudAccountAvailable(): boolean {
+    if (!isLegacyFloServiceAllowed()) return false;
     const settings = this.readSettings(getDatabase());
     return (
       settings.cloud_registration_status === 'registered' &&
@@ -1075,6 +1088,26 @@ export class CloudSyncService {
   }
 
   getStatus() {
+    if (!isLegacyFloServiceAllowed()) {
+      return {
+        cloud_server_url: '',
+        cloud_pos_hash: null,
+        cloud_pos_id: null,
+        cloud_sync_enabled: false,
+        cloud_reports_enabled: false,
+        cloud_command_polling_enabled: false,
+        cloud_registration_status: 'unregistered',
+        cloud_services_disabled_by_user: true,
+        cloud_connected: false,
+        cloud_last_sync: null,
+        cloud_last_heartbeat: null,
+        cloud_last_error: null,
+        cloud_deletion_status: '',
+        cloud_deletion_outcome: '',
+        cloud_deletion_blocked: false,
+        loaded: true,
+      };
+    }
     const db = getDatabase();
     const s = this.readSettings(db);
     const deletionBlocked = isCloudDeletionBlocking(s.cloud_deletion_status);
@@ -1109,6 +1142,9 @@ export class CloudSyncService {
   // Registration carries contact metadata for FloAdmin support. It is not an
   // authentication credential and does not create a cloud owner account.
   async register(signal?: AbortSignal): Promise<Record<string, unknown>> {
+    if (!isLegacyFloServiceAllowed()) {
+      throw new Error('Legacy Flo cloud registration is disabled in packaged WaveCafee builds');
+    }
     throwIfRequestAborted(signal);
     if (this.cloudDeletionInProgress || this.shutdownRequested)
       throw new Error('Cloud shutdown in progress');
@@ -2934,7 +2970,7 @@ export class CloudSyncService {
 
   /** Register on startup to sync updated store metadata with FloAdmin. */
   private maybeAutoRegister() {
-    if (isOfflineMode()) return;
+    if (!isLegacyFloServiceAllowed() || isOfflineMode()) return;
     const db = getDatabase();
     const settings = this.readSettings(db);
     if (
@@ -2963,7 +2999,7 @@ export class CloudSyncService {
   }
 
   private attemptAutoRegister() {
-    if (this.shutdownRequested || isOfflineMode()) return;
+    if (!isLegacyFloServiceAllowed() || this.shutdownRequested || isOfflineMode()) return;
     let settings: Record<string, string>;
     try {
       settings = this.readSettings(getDatabase());
@@ -3352,6 +3388,9 @@ export class CloudSyncService {
     init: RequestInit,
     allowDuringDeletion = false,
   ): Promise<Response> {
+    if (!isLegacyFloServiceAllowed()) {
+      throw new Error('Legacy Flo cloud networking is disabled in packaged WaveCafee builds');
+    }
     if (this.cloudDeletionInProgress && !allowDuringDeletion)
       throw new Error('Cloud deletion in progress');
     assertOnlineAllowed('Cloud sync');
