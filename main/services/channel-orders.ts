@@ -36,6 +36,7 @@ import { IntegrationError } from './integrations/errors';
 import { objectInput, optionalText, textInput } from './integrations/input';
 import { expectSuccess, invokeRoute, routeHandler } from './integrations/invoke';
 import { accountableUserId } from './integrations/keys';
+import { isLicenseActiveForNewOrders } from './licensing';
 import { getTenantCurrency } from './refund';
 import {
   closeHostedPaymentFor,
@@ -738,6 +739,13 @@ export async function acceptChannelOrder(
   actor: { userId: string | null; request?: Request },
   edits: ChannelOrderEdit[] = [],
 ): Promise<ChannelOrder> {
+  if (!isLicenseActiveForNewOrders()) {
+    throw new ChannelOrderError(
+      402,
+      'license_inactive',
+      'A valid WaveCafee subscription is required to accept new orders',
+    );
+  }
   const row = load(id);
   if (row.status !== 'pending_review') {
     throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
