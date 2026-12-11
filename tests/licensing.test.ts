@@ -22,12 +22,13 @@ Module._load = function (request, parent, isMain) {
   return originalLoad.apply(this, arguments);
 };
 
-const { initDatabase, getDatabase, closeDatabase, getLatestSupportedSchemaVersion } =
-  require('../main/db');
 const {
-  verifyLicenseToken,
-  isLicenseProtectedOrderWrite,
-} = require('../main/services/licensing');
+  initDatabase,
+  getDatabase,
+  closeDatabase,
+  getLatestSupportedSchemaVersion,
+} = require('../main/db');
+const { verifyLicenseToken, isLicenseProtectedOrderWrite } = require('../main/services/licensing');
 
 function createToken(privateKey, overrides = {}) {
   const payload = {
@@ -68,8 +69,7 @@ function main() {
     'editing signed payload bytes invalidates the license',
   );
 
-  const changedSignature =
-    `${signature.slice(0, 10)}${signature[10] === 'A' ? 'B' : 'A'}${signature.slice(11)}`;
+  const changedSignature = `${signature.slice(0, 10)}${signature[10] === 'A' ? 'B' : 'A'}${signature.slice(11)}`;
   const alteredSignature = `${payloadBase64}.${changedSignature}`;
   assert.throws(
     () => verifyLicenseToken(alteredSignature, [publicKey]),
@@ -112,10 +112,14 @@ function main() {
     .prepare('PRAGMA table_info(license_state)')
     .all()
     .map((row) => row.name);
-  assert.deepEqual(
-    columns,
-    ['id', 'token', 'license_id', 'remote_status', 'last_verified_at', 'updated_at'],
-  );
+  assert.deepEqual(columns, [
+    'id',
+    'token',
+    'license_id',
+    'remote_status',
+    'last_verified_at',
+    'updated_at',
+  ]);
 
   console.log('WaveCafee licensing tests passed');
 }
