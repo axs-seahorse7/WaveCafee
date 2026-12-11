@@ -142,6 +142,7 @@ export function getInstallSource(): InstallSource {
 export function isTelemetrySuppressed(): boolean {
   if (
     isOfflineMode() ||
+    Boolean(process.env.CI) ||
     process.env.FLO_MATRIX_OFFLINE === '1' ||
     Boolean(process.env.E2E_TASK_LOCAL_PORTS) ||
     process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1'
