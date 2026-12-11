@@ -1719,8 +1719,6 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       master_pin,
       owner_approval_pin,
       owner_approval_pin_confirmation,
-      email_product_updates,
-      email_marketing,
       product_analytics_level,
     } = req.body;
     // Without a choice the store shares anonymously and the owner is asked after setup.
@@ -1894,8 +1892,6 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
         split_checks_enabled: 'false',
         cloud_sync_enabled: '0',
         cloud_server_url: '',
-        email_product_updates: email_product_updates === true ? 'true' : 'false',
-        email_marketing: email_marketing === true ? 'true' : 'false',
         cloud_services_disabled_by_user: 'true',
       });
 
