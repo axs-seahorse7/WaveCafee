@@ -171,6 +171,19 @@ export const useCloudAttentionStore = create<CloudAttentionState>((set, get) => 
   },
 
   refreshForTenant: async (tenant, options) => {
+    // The FloAdmin account/deletion attention API is retired in WaveCafee.
+    // Keep the old adapter behavior testable, but never call those endpoints
+    // from development or packaged application builds.
+    if (process.env.NODE_ENV !== 'test') {
+      tenantGeneration += 1;
+      accountGeneration += 1;
+      cloudGeneration += 1;
+      inFlightRefresh = null;
+      const tenantId = tenant?.id ?? null;
+      set({ ...buildEmptyState(tenantId), loadedForTenantId: tenantId });
+      return;
+    }
+
     const canManageAccount = tenantCan(tenant, 'cloud.account.manage');
     if (!tenant || !canManageAccount) {
       tenantGeneration += 1;
