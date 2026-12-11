@@ -363,10 +363,9 @@ async function main() {
         currency: 'cad',
         timezone: 'America/Vancouver',
         instagram_handle: 'first.cafe_1',
-        // Deliberately sent as false: first-run setup no longer asks about
-        // telemetry, it discloses it. The route must ignore this field
-        // entirely rather than let a stale client switch telemetry off.
-        anonymous_data_consent: false,
+        // A stale client may still send the retired consent field. WaveCafee
+        // must use its local-first policy regardless of client-supplied consent.
+        anonymous_data_consent: true,
       }),
     });
 
@@ -411,10 +410,15 @@ async function main() {
     assert.equal(setting('onboarding_completed'), 'true');
     assert.equal(
       setting('anonymous_data_consent'),
-      'true',
-      'setup ignores a client-supplied consent field',
+      'false',
+      'WaveCafee does not opt new installs into legacy telemetry',
     );
-    assert.equal(setting('telemetry_enabled'), 'true', 'telemetry is on by default after setup');
+    assert.equal(setting('telemetry_enabled'), 'false', 'legacy telemetry is disabled after setup');
+    assert.equal(
+      setting('product_analytics_level'),
+      'off',
+      'new WaveCafee installs do not select a legacy analytics profile',
+    );
     assert.equal(
       setting('telemetry_scope'),
       'usage_stats,country,app_version,platform,session_duration,feature_usage,error_diagnostics',
@@ -422,7 +426,12 @@ async function main() {
     assert.equal(
       setting('diagnostics_consent'),
       'true',
-      'store diagnostics are on by default for a new install',
+      'local diagnostic capture consent remains enabled for a new install',
+    );
+    assert.equal(
+      setting('diagnostics_transmission_enabled'),
+      'false',
+      'remote diagnostic transmission remains disabled for a new install',
     );
     assert.equal(
       profileRefreshes,
