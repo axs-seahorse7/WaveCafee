@@ -3215,18 +3215,6 @@ export default function SettingsPage() {
         setDiagnosticsConsent(
           diagnosticsResponse ? diagnosticsResponse.data.setting?.value !== 'false' : true,
         );
-        const [cloudLoaded, accountLoaded] = await Promise.all([
-          canManageCloud
-            ? loadCloud(true)
-                .then(() => true)
-                .catch((error) => {
-                  if (isRequestCancelled(error)) throw error;
-                  return false;
-                })
-            : Promise.resolve(true),
-          isOwner ? fetchCloudAccount(signal) : Promise.resolve(true),
-        ]);
-        if (!cloudLoaded || !accountLoaded) throw new Error('Privacy hydration failed');
         if (active()) setCloudPrivacyHydrated(true);
         return;
       }
@@ -3248,10 +3236,7 @@ export default function SettingsPage() {
         }
         return;
       }
-      if (tab === 'account') {
-        if (isOwner) await fetchCloudAccount(signal);
-        return;
-      }
+      if (tab === 'account') return;
       if (tab === 'about') {
         setMoreAppsLoading(true);
         try {
@@ -6536,121 +6521,19 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
-              {isOwner && (
-                <div
-                  data-setting-section="account-contact-email"
-                  className={`rounded-xl border p-6 ${cloudAccountAvailable && cloudAccount?.email && !cloudAccount.verified ? 'border-red-200 dark:border-red-800/40 bg-red-50/40 dark:bg-red-950/20' : 'border-border bg-card'}`}
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h2 className="font-semibold text-foreground">{t('contactEmailTitle')}</h2>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {cloudAccountLoadFailed ? (
-                          t('cloudAccountLoadFailed')
-                        ) : cloudAccountAvailable ? (
-                          <Ltr>
-                            {cloudAccount?.email || user?.email || t('noCloudContactEmail')}
-                          </Ltr>
-                        ) : (
-                          t('cloudAccountUnavailable')
-                        )}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${!cloudAccountAvailable ? 'bg-muted text-muted-foreground' : cloudAccount?.verified ? 'bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-300' : 'bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}
-                    >
-                      {cloudAccountLoadFailed
-                        ? t('cloudStatusUnavailable')
-                        : !cloudAccountAvailable
-                          ? t('cloudUnavailableBadge')
-                          : cloudAccount?.verified
-                            ? t('cloudVerified')
-                            : t('cloudPendingVerification')}
-                    </span>
-                  </div>
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    {cloudAccountLoadFailed
-                      ? t('cloudAccountLoadError')
-                      : cloudAccountAvailable
-                        ? t('cloudVerificationHint')
-                        : cloudDeletionPending
-                          ? t('cloudDeletionPendingHint')
-                          : cloudDeletionStatus === 'processing'
-                            ? t('cloudDeletionProcessingHint')
-                            : cloudDeletionStatus === 'failed' ||
-                                cloudStatus.cloud_deletion_status === 'failed'
-                              ? t('cloudDeletionFailedHint')
-                              : t('cloudEnableHintAccount')}
-                  </p>
-                  {cloudAccountLoadFailed && (
-                    <Button
-                      variant="outline"
-                      className="mt-4"
-                      onClick={() => void fetchCloudAccount()}
-                    >
-                      {t('retry')}
-                    </Button>
-                  )}
-                  {cloudAccountAvailable && !cloudAccount?.verified && (
-                    <Button
-                      className="mt-4"
-                      disabled={cloudAccountBusy}
-                      onClick={async () => {
-                        const tenantId = getActiveTenantId();
-                        if (tenantId === null) return;
-                        setCloudAccountBusy(true);
-                        try {
-                          await api.post('/settings/cloud/account/verification');
-                          if (getActiveTenantId() !== tenantId) return;
-                          toast.success(t('verificationEmailQueued'));
-                          await fetchCloudAccount();
-                        } catch (err) {
-                          if (getActiveTenantId() === tenantId) {
-                            const detail = (err as { response?: { data?: { error?: string } } })
-                              .response?.data?.error;
-                            toast.error(
-                              detail
-                                ? `${t('verificationEmailFailed')}: ${detail}`
-                                : t('verificationEmailFailed'),
-                            );
-                          }
-                        } finally {
-                          setCloudAccountBusy(false);
-                        }
-                      }}
-                    >
-                      {cloudAccountBusy
-                        ? t('cloudSendingVerification')
-                        : t('cloudSendVerificationEmail')}
-                    </Button>
-                  )}
-                  {cloudAccountAvailable && (
-                    <div className="mt-5 space-y-3 border-t border-border pt-4">
-                      <label className="flex items-center justify-between gap-4 text-sm">
-                        <span>{t('cloudPrefProductUpdates')}</span>
-                        <Toggle
-                          value={Boolean(cloudAccount?.product_updates)}
-                          label={t('cloudPrefProductUpdates')}
-                          onChange={(value) => {
-                            void updateCloudAccountPreference({ product_updates: value });
-                          }}
-                        />
-                      </label>
-                      <label className="flex items-center justify-between gap-4 text-sm">
-                        <span>{t('cloudPrefMarketing')}</span>
-                        <Toggle
-                          value={Boolean(cloudAccount?.marketing)}
-                          label={t('cloudPrefMarketing')}
-                          onChange={(value) => {
-                            void updateCloudAccountPreference({ marketing: value });
-                          }}
-                        />
-                      </label>
-                      <p className="text-xs text-muted-foreground">{t('cloudPrefNote')}</p>
-                    </div>
-                  )}
-                </div>
-              )}
+              <div
+                data-setting-section="wavecafee-license"
+                className="bg-card rounded-xl border border-border p-6 space-y-3"
+              >
+                <h2 className="font-semibold text-foreground">WaveCafee subscription</h2>
+                <p className="text-sm text-muted-foreground">
+                  Manage this installation's signed café license, subscription validity and
+                  Cloud verification.
+                </p>
+                <Button asChild variant="outline">
+                  <Link href="/license">Manage license</Link>
+                </Button>
+              </div>
             </SettingsTabShell>
           </TabsContent>
 
@@ -6718,126 +6601,6 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {isOwner && (
-                <div
-                  data-setting-section="cloud-privacy-controls"
-                  className="rounded-xl border border-border bg-card p-6"
-                >
-                  <h2 className="font-semibold text-foreground">{t('cloudPrivacyControls')}</h2>
-                  <p className="mt-2 text-sm text-muted-foreground">{t('cloudStopReversible')}</p>
-                  {cloudAccount?.deletion_request && (
-                    <div
-                      className={`mt-4 rounded-lg border p-3 text-sm ${cloudAccount.deletion_request.status === 'pending' || cloudAccount.deletion_request.status === 'processing' ? 'border-amber-200 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300' : cloudAccount.deletion_request.status === 'approved' || cloudAccount.deletion_request.status === 'completed' || cloudAccount.deletion_request.status === 'deleted' ? 'border-green-200 dark:border-green-800/40 bg-green-50 dark:bg-green-950/40 text-green-800 dark:text-green-300' : cloudAccount.deletion_request.status === 'failed' ? 'border-red-200 dark:border-red-800/40 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300' : 'border-border bg-muted text-foreground'}`}
-                    >
-                      <p className="font-semibold">
-                        {t('cloudDeletionRequest', {
-                          status: cloudAccount.deletion_request.status || '',
-                        })}
-                      </p>
-                      {cloudAccount.deletion_request.id && (
-                        <p className="mt-1 font-mono text-xs">
-                          <Ltr>{cloudAccount.deletion_request.id}</Ltr>
-                        </p>
-                      )}
-                      {cloudAccount.deletion_request.decision_note && (
-                        <p className="mt-2">{cloudAccount.deletion_request.decision_note}</p>
-                      )}
-                    </div>
-                  )}
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    <Button
-                      variant="outline"
-                      onClick={async () => {
-                        const tenantId = getActiveTenantId();
-                        if (tenantId === null) return;
-                        if (!(await confirm(t('cloudStopAllConfirm')))) return;
-                        if (getActiveTenantId() !== tenantId) return;
-                        try {
-                          const { data } = await api.post('/settings/cloud/stop-all');
-                          if (getActiveTenantId() !== tenantId) return;
-                          const nextCloudStatus = {
-                            cloud_registration_status:
-                              data.cloud_registration_status || 'unregistered',
-                            cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
-                            cloud_connected: !!data.cloud_connected,
-                            cloud_last_heartbeat: data.cloud_last_heartbeat || null,
-                            cloud_last_error: data.cloud_last_error || null,
-                            cloud_deletion_status: data.cloud_deletion_status || '',
-                          };
-                          setCloudStatus(nextCloudStatus);
-                          if (isOwnerForTenant(tenantId)) {
-                            syncCloudAttentionStatus(tenantId, nextCloudStatus);
-                          }
-                          setCloudSettings((previous) => ({
-                            ...previous,
-                            cloud_sync_enabled: !!data.cloud_sync_enabled,
-                            cloud_last_sync: data.cloud_last_sync || null,
-                          }));
-                          setSavedCloudSettings((previous) => ({
-                            ...previous,
-                            cloud_sync_enabled: !!data.cloud_sync_enabled,
-                            cloud_last_sync: data.cloud_last_sync || null,
-                          }));
-                          setAnalyticsLevel('off');
-                          setDiagnosticsConsent(false);
-                          await fetchCloudAccount();
-                          if (getActiveTenantId() !== tenantId) return;
-                          notifyCloudAccountStatusChanged();
-                          toast.success(t('cloudAllStopped'));
-                        } catch {
-                          if (getActiveTenantId() === tenantId) {
-                            toast.error(t('cloudStopFailed'));
-                          }
-                        }
-                      }}
-                    >
-                      <CloudOff size={16} className="me-2" />
-                      {t('cloudStopAllButton')}
-                    </Button>
-                    {!cloudDeletionFinal && (
-                      <Button
-                        variant="destructive"
-                        disabled={
-                          cloudAccount?.deletion_request?.status === 'pending' ||
-                          cloudAccount?.deletion_request?.status === 'processing' ||
-                          cloudAccount?.deletion_request?.status === 'approved' ||
-                          cloudStatus.cloud_deletion_status === 'processing'
-                        }
-                        onClick={() => {
-                          const phrase = window.prompt(t('cloudDeletePrompt'));
-                          if (phrase === 'DELETE CLOUD DATA') setPinGate({ mode: 'delete-cloud' });
-                          else if (phrase !== null) toast.error(t('confirmationPhraseMismatch'));
-                        }}
-                      >
-                        <Trash2 size={16} className="me-2" />
-                        {t('cloudDeleteDataButton')}
-                      </Button>
-                    )}
-                    {cloudDeletionNeedsAction && (
-                      <>
-                        <Button
-                          variant="outline"
-                          onClick={() => void refreshDeletionStatus()}
-                          disabled={refreshingDeletionStatus}
-                        >
-                          {refreshingDeletionStatus
-                            ? t('cloudRefreshingDeletion')
-                            : t('cloudRefreshDeletion')}
-                        </Button>
-                        {cloudDeletionCanCancel && (
-                          <Button
-                            variant="outline"
-                            onClick={() => setPinGate({ mode: 'cancel-cloud-deletion' })}
-                          >
-                            {t('cloudCancelDeletion')}
-                          </Button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                  <p className="mt-3 text-xs text-muted-foreground">{t('cloudTelemetryNote')}</p>
-                </div>
-              )}
             </SettingsTabShell>
           </TabsContent>
 
