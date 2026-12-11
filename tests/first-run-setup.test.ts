@@ -82,8 +82,25 @@ function isNativeAbiMismatch(error: any): boolean {
 }
 
 async function main() {
-  console.log('🧪 FloDesktop First-Run Setup Tests');
+  console.log('🧪 WaveCafee First-Run Setup Tests');
   console.log('='.repeat(60));
+
+  const { isLegacyFloServiceAllowed } = require('../main/services/legacy-flo-service-policy');
+  const originalNodeEnv = process.env.NODE_ENV;
+  const originalElectronRunAsNode = process.env.ELECTRON_RUN_AS_NODE;
+  process.env.NODE_ENV = 'production';
+  delete process.env.ELECTRON_RUN_AS_NODE;
+  mockApp.isPackaged = true;
+  assert.equal(isLegacyFloServiceAllowed(), false, 'packaged WaveCafee must block legacy Flo services');
+  mockApp.isPackaged = false;
+  assert.equal(isLegacyFloServiceAllowed(), true, 'unpackaged contributor builds retain test/dev access');
+  mockApp.isPackaged = true;
+  process.env.ELECTRON_RUN_AS_NODE = '1';
+  assert.equal(isLegacyFloServiceAllowed(), true, 'Electron-as-Node test runners may exercise legacy service tests');
+  if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = originalNodeEnv;
+  if (originalElectronRunAsNode === undefined) delete process.env.ELECTRON_RUN_AS_NODE;
+  else process.env.ELECTRON_RUN_AS_NODE = originalElectronRunAsNode;
 
   let profileRefreshes = 0;
   const originalRefreshRegistrationProfile = cloudSync.refreshRegistrationProfile.bind(cloudSync);
@@ -415,14 +432,13 @@ async function main() {
     assert.equal(setting('onboarding_completed'), 'true');
     assert.equal(
       setting('anonymous_data_consent'),
-      'true',
-      'setup ignores a client-supplied consent field',
+      'false',
+      'WaveCafee setup keeps anonymous usage consent off',
     );
-    assert.equal(setting('telemetry_enabled'), 'true', 'telemetry is on by default after setup');
-    assert.equal(
-      setting('telemetry_scope'),
-      'usage_stats,country,app_version,platform,session_duration,feature_usage,error_diagnostics',
-    );
+    assert.equal(setting('telemetry_enabled'), 'false', 'WaveCafee setup disables external telemetry');
+    assert.equal(setting('product_analytics_level'), 'off');
+    assert.equal(setting('diagnostics_transmission_enabled'), 'false');
+    assert.equal(setting('telemetry_scope'), '');
     assert.equal(
       setting('diagnostics_consent'),
       'true',
@@ -430,9 +446,14 @@ async function main() {
     );
     assert.equal(
       profileRefreshes,
-      1,
-      'setup immediately refreshes the completed store profile in FloAdmin',
+      0,
+      'setup never registers or refreshes a profile with FloAdmin',
     );
+    assert.equal(setting('cloud_sync_enabled'), '0');
+    assert.equal(setting('cloud_reports_enabled'), '0');
+    assert.equal(setting('cloud_command_polling_enabled'), '0');
+    assert.equal(setting('cloud_server_url'), '');
+    assert.equal(setting('cloud_services_disabled_by_user'), 'true');
     assert.equal(count('categories'), 2, 'express setup seeds minimal categories');
     assert.equal(count('products'), 4, 'express setup seeds minimal products');
     assert.equal(count('tables'), 0, 'qsr express setup does not seed dine-in tables');
@@ -481,114 +502,82 @@ async function main() {
     assert.equal(count('users'), 1, 'disabled setup still cannot create a third owner');
     console.log('   ✓ disabled setup returns 403 before timezone validation');
 
-    // Cloud v2 coordination is automatic for new installs.
-    // '1', not 'true' — cloud-sync.ts reads this key with a strict '1' check
-    // everywhere, matching FloAdmin's own `stores` table.
-    assert.equal(
-      setting('cloud_sync_enabled'),
-      '1',
-      'cloud coordination is enabled automatically on v2 setup',
-    );
-    assert.equal(
-      setting('cloud_server_url'),
-      'https://blue.flopos.com',
-      'cloud server URL keeps the default',
-    );
-    console.log('   ✓ setup endpoint enables cloud coordination automatically');
+    // Legacy FloAdmin coordination is always disabled for a new WaveCafee store.
+    assert.equal(setting('cloud_sync_enabled'), '0');
+    assert.equal(setting('cloud_server_url'), '');
+    assert.equal(setting('cloud_services_disabled_by_user'), 'true');
+    console.log('   ✓ setup keeps the fresh WaveCafee store disconnected from FloAdmin');
   } finally {
     cloudSync.refreshRegistrationProfile = originalRefreshRegistrationProfile;
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  // ── Cloud services opt-in during first-run setup (#128) ──────────────────
-  // Exercises a second, independent fresh install so we can complete
-  // /setup/initialize with cloud_sync_enabled: true — the DB above already
-  // has its one allowed owner.
-  console.log('\n   Cloud services opt-in during setup');
+  // ── Legacy Flo cloud opt-in is ignored during first-run setup ───────────
+  console.log('\n   WaveCafee local-first setup policy');
   closeDatabase();
   fs.rmSync(testDir, { recursive: true, force: true });
-  testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-first-run-cloud-'));
+  testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wavecafee-first-run-local-'));
   initDatabase();
 
-  const cloudApi = express();
-  cloudApi.use(express.json());
-  cloudApi.use('/api/auth', authRoutes);
-  let cloudServer: http.Server;
+  const localApi = express();
+  localApi.use(express.json());
+  localApi.use('/api/auth', authRoutes);
+  let localServer: http.Server;
   try {
-    cloudServer = await listen(cloudApi);
+    localServer = await listen(localApi);
   } catch (error: any) {
     if (error?.code === 'EPERM' || error?.code === 'EACCES') {
       console.log(
-        '   ⚠ Skipping cloud opt-in assertions: local port binding is blocked in this environment.',
+        '   ⚠ Skipping local-first setup assertions: local port binding is blocked in this environment.',
       );
       return;
     }
     throw error;
   }
-  const cloudAddress = cloudServer.address() as { port: number };
-  const cloudBaseUrl = `http://127.0.0.1:${cloudAddress.port}/api/auth`;
+  const localAddress = localServer.address() as { port: number };
+  const localBaseUrl = `http://127.0.0.1:${localAddress.port}/api/auth`;
 
   try {
-    const badUrl = await request(cloudBaseUrl, '/setup/initialize', {
+    const initialized = await request(localBaseUrl, '/setup/initialize', {
       method: 'POST',
       body: JSON.stringify({
-        name: 'Cloud Owner',
-        email: 'cloud-owner@example.com',
+        name: 'WaveCafee Owner',
+        email: 'wavecafee-owner@example.com',
         password: 'TestPass123',
         business_type: 'restaurant',
         setup_profile: 'empty',
         service_model: 'qsr',
         terms_accepted: true,
-        country: 'US',
+        country: 'IN',
         owner_approval_pin: '5678',
         owner_approval_pin_confirmation: '5678',
+        // Even a modified client cannot opt a packaged WaveCafee install into FloAdmin.
         cloud_sync_enabled: true,
-        cloud_server_url: 'not-a-valid-url',
+        cloud_server_url: 'https://blue.flopos.com/',
+        product_analytics_level: 'full',
+        email_product_updates: true,
+        email_marketing: true,
       }),
     });
     assert.equal(
-      badUrl.status,
-      400,
-      'an invalid cloud server URL is rejected when cloud sync is enabled',
-    );
-    assert.equal(count('users'), 0, 'no owner is created when the cloud server URL is invalid');
-    console.log('   ✓ setup rejects an invalid cloud server URL when cloud sync is enabled');
-
-    const enabled = await request(cloudBaseUrl, '/setup/initialize', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: 'Cloud Owner',
-        email: 'cloud-owner@example.com',
-        password: 'TestPass123',
-        business_type: 'restaurant',
-        setup_profile: 'empty',
-        service_model: 'qsr',
-        terms_accepted: true,
-        country: 'US',
-        owner_approval_pin: '5678',
-        owner_approval_pin_confirmation: '5678',
-        cloud_sync_enabled: true,
-        cloud_server_url: 'https://cloud.example.test/relay',
-      }),
-    });
-    assert.equal(
-      enabled.status,
+      initialized.status,
       200,
-      `setup succeeds with a valid custom cloud server URL (got ${enabled.status}, ${JSON.stringify(enabled.data)})`,
+      `setup succeeds without configuring a legacy Flo server (got ${initialized.status}, ${JSON.stringify(initialized.data)})`,
     );
-    assert.equal(
-      setting('cloud_sync_enabled'),
-      '1',
-      'cloud sync is enabled when requested at setup',
-    );
-    assert.equal(
-      setting('cloud_server_url'),
-      'https://cloud.example.test/relay',
-      'the custom cloud server URL is persisted, normalized',
-    );
-    console.log('   ✓ setup persists an explicit cloud_sync_enabled + custom cloud_server_url');
+    assert.equal(setting('cloud_sync_enabled'), '0');
+    assert.equal(setting('cloud_reports_enabled'), '0');
+    assert.equal(setting('cloud_command_polling_enabled'), '0');
+    assert.equal(setting('cloud_server_url'), '');
+    assert.equal(setting('cloud_services_disabled_by_user'), 'true');
+    assert.equal(setting('telemetry_enabled'), 'false');
+    assert.equal(setting('anonymous_data_consent'), 'false');
+    assert.equal(setting('product_analytics_level'), 'off');
+    assert.equal(setting('diagnostics_transmission_enabled'), 'false');
+    assert.equal(setting('email_product_updates'), 'false');
+    assert.equal(setting('email_marketing'), 'false');
+    console.log('   ✓ a client-supplied Flo cloud opt-in is ignored and café setup remains local');
   } finally {
-    await new Promise<void>((resolve) => cloudServer.close(() => resolve()));
+    await new Promise<void>((resolve) => localServer.close(() => resolve()));
   }
 }
 
