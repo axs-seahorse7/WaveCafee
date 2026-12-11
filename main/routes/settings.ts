@@ -863,7 +863,10 @@ router.put(
       if (!level) {
         return res.status(400).json({ error: 'level must be "full", "anonymous" or "off"' });
       }
-      const telemetry = level === 'off' ? 'false' : 'true';
+      if (level !== 'off') {
+        return res.status(409).json({ error: 'Product analytics and telemetry are disabled in WaveCafee.' });
+      }
+      const telemetry = 'false';
       auditedSettings('product_analytics', () =>
         upsertSettings(getDatabase(), {
           [PRODUCT_ANALYTICS_LEVEL_SETTING]: level,
@@ -1185,6 +1188,11 @@ function publicEmailPreferences(data: Record<string, unknown>): Record<string, u
 
 const CLOUD_ACCOUNT_UNAVAILABLE_ERROR =
   'Cloud account services are unavailable while Cloud services are stopped or unregistered';
+
+// Legacy FloAdmin endpoints are not part of WaveCafee's cloud contract.
+router.use('/cloud', (_req: Request, res: Response) =>
+  res.status(410).json({ error: 'Legacy FloAdmin cloud services are disabled in WaveCafee.' }),
+);
 
 // ─── Cloud Sync settings (must come BEFORE /:key wildcard) ──────────────────
 
@@ -2735,6 +2743,20 @@ router.put(
       }
       const { value } = req.body;
       if (value === undefined) {
+        return res.status(400).json({ error: 'Value is required' });
+      }
+      const privacyTransmissionKey = new Set([
+        'telemetry_enabled',
+        'anonymous_data_consent',
+        'diagnostics_consent',
+        'diagnostics_transmission_enabled',
+      ]).has(String(req.params.key));
+      if (privacyTransmissionKey && boolFlag(value) === 'true') {
+        return res.status(409).json({ error: 'Telemetry and diagnostic uploads are disabled in WaveCafee.' });
+      }
+      if (req.params.key === PRODUCT_ANALYTICS_LEVEL_SETTING && value !== 'off') {
+        return res.status(409).json({ error: 'Product analytics are disabled in WaveCafee.' });
+      }
         return res.status(400).json({ error: 'Value is required' });
       }
       // Upgrades legacy string values to canonical structured JSON on save.
