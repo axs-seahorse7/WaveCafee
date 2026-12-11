@@ -1,6 +1,5 @@
 /** PostHog project configuration. Without a token the client sends nothing. */
 
-import { isOfflineMode } from './offline-mode';
 import { getSettingValue } from '../db';
 import { isOfficialReleaseBuild, readBuildPostHogSettings } from './build-identity';
 
@@ -33,18 +32,11 @@ export function parsePostHogConfig(token: string, host: string): PostHogConfig |
 export type PostHogEnvironment = 'production' | 'development';
 
 /**
- * `production` for release builds, `development` with FLO_POSTHOG_DEV=1, else null (no connection).
- * Test suites run as plain Node, so they never connect even with a stubbed isPackaged.
+ * PostHog is a legacy Flo collector. WaveCafee has no owned analytics endpoint,
+ * so the client must remain disconnected in every build until one is implemented.
  */
 export function postHogEnvironment(): PostHogEnvironment | null {
-  if (process.env.CI) return null;
-  if (isOfflineMode()) return null;
-  if (process.env.E2E_TASK_LOCAL_PORTS) return null;
-  if (process.env.NODE_ENV === 'test') return null;
-  if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1') return null;
-  if ((process as NodeJS.Process & { type?: string }).type !== 'browser') return null;
-  if (process.env.FLO_POSTHOG_DEV === '1') return 'development';
-  return isOfficialReleaseBuild() ? 'production' : null;
+  return null;
 }
 
 export function postHogNetworkSuppressed(): boolean {
