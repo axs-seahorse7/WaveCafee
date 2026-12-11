@@ -6,6 +6,7 @@ import * as path from 'node:path';
 const Module = require('module');
 const originalLoad = Module._load;
 process.env.NODE_ENV = 'test';
+process.env.NODE_ENV = 'test';
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-cloud-deletion-'));
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron') {
