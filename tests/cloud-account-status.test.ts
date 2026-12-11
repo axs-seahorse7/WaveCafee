@@ -1,3 +1,4 @@
+process.env.NODE_ENV = 'test';
 /**
  * Cloud account status route tests.
  *
