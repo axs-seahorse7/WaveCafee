@@ -713,7 +713,7 @@ The signed token is checked locally with the bundled Ed25519 public key. Cloud v
 
 **Reason:** A subscription controls whether a café can start new sales, not whether it can access its records or finish serving customers who already have open orders. The POS must continue to take existing payments and operate without internet while a locally verified license remains valid.
 
-**Enforced by:** `main/services/licensing.ts` (Ed25519 verification and cached Cloud status), migration v141 in `main/db.ts` (`license_state`), `main/server.ts` (new-order admission), and `main/ipc.ts` (trusted activation and refresh operations).
+**Enforced by:** `main/services/licensing.ts` (Ed25519 verification and cached Cloud status), migration v141 in `main/db.ts` (`license_state`), `main/server.ts` (HTTP admission), `main/services/channel-orders.ts` (gateway intake and acceptance), `main/services/online-payments/lifecycle.ts` (automatic paid-order acceptance), and `main/ipc.ts` (trusted activation and refresh operations).
 
 **How to verify:**
 
