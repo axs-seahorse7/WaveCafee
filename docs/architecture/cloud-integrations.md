@@ -576,8 +576,13 @@ The WaveCafee desktop has two cloud-facing product services:
   release workflow.
 
 FloAdmin remote reporting, support-ticket delivery, cloud email recovery and remote commands are
-not available in WaveCafee until equivalent WaveCafee services are implemented. Local order data,
-history, reports and backups remain on the café computer.
+not available in WaveCafee until equivalent WaveCafee services are implemented. The legacy
+`telemetry.flopos.com` collector and PostHog transport are also disabled in WaveCafee builds;
+new installations default the analytics profile and telemetry transmission to off. No usage or
+automatic diagnostic payload is sent remotely until a WaveCafee-owned collection endpoint and
+consent contract are implemented. Local diagnostic records remain available on the café computer.
+
+Local order data, history, reports and backups remain on the café computer.
 
 ## FloConnect
 
