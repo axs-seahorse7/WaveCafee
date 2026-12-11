@@ -35,7 +35,7 @@ import * as liveReports from './live-reports';
 import { assertOnlineAllowed, isOfflineMode } from './offline-mode';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 
-const LEGACY_FLOADMIN_CLOUD_ENABLED = process.env.NODE_ENV === 'test';
+const LEGACY_FLOADMIN_CLOUD_ENABLED = process.env.NODE_ENV === 'test' && !app.isPackaged;
 const LEGACY_FLOADMIN_CLOUD_DISABLED_MESSAGE =
   'The legacy FloAdmin cloud integration is disabled in WaveCafee.';
 
