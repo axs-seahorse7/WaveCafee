@@ -79,7 +79,11 @@ export function verifyLicenseToken(
   }
 
   const parts = token.trim().split('.');
-  if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[A-Za-z0-9_-]+$/.test(parts[1])) {
+  if (
+    parts.length !== 2 ||
+    !/^[A-Za-z0-9_-]+$/.test(parts[0]) ||
+    !/^[A-Za-z0-9_-]+$/.test(parts[1])
+  ) {
     throw new Error('The license token format is invalid');
   }
 
@@ -135,7 +139,9 @@ export function verifyLicenseToken(
   }
 
   const signatureValid = publicKeys.some(
-    (key) => key.asymmetricKeyType === 'ed25519' && verifySignature(null, payloadBytes, key, signature),
+    (key) =>
+      key.asymmetricKeyType === 'ed25519' &&
+      verifySignature(null, payloadBytes, key, signature),
   );
   if (!signatureValid) {
     throw new Error('The license signature is invalid or was issued by an unknown key');
@@ -162,7 +168,9 @@ function writeStoredLicense(input: {
 }): void {
   getDatabase()
     .prepare(
-      `INSERT INTO license_state (id, token, license_id, remote_status, last_verified_at, updated_at)
+      `INSERT INTO license_state (
+         id, token, license_id, remote_status, last_verified_at, updated_at
+       )
        VALUES (1, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          token = excluded.token,
@@ -233,7 +241,11 @@ function buildLicenseStatus(
 
   let status = localLicenseStatus(payload);
   if (status === 'active') {
-    if (['revoked', 'cafe_inactive', 'not_found', 'expired', 'not_yet_valid'].includes(stored.remote_status)) {
+    if (
+      ['revoked', 'cafe_inactive', 'not_found', 'expired', 'not_yet_valid'].includes(
+        stored.remote_status,
+      )
+    ) {
       status = stored.remote_status;
     }
   }
@@ -350,9 +362,15 @@ export async function activateLicenseToken(token: string): Promise<LicenseStatus
     }
     lastCloudCheckUnavailable = verified.onlineStatus === 'unavailable';
     if (verified.onlineStatus === 'unavailable') {
-      throw new Error('Internet connection is required for first-time activation. Your previous license, if any, was preserved.');
+      throw new Error(
+        'Internet connection is required for first-time activation. ' +
+          'Your previous license, if any, was preserved.',
+      );
     }
-    throw new Error(`Cloud did not confirm an active license (${verified.status}). Check the token or contact WaveCafee support.`);
+    throw new Error(
+      `Cloud did not confirm an active license (${verified.status}). ` +
+        'Check the token or contact WaveCafee support.',
+    );
   }
   return verified;
 }
