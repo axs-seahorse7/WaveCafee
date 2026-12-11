@@ -657,6 +657,34 @@ async function run() {
       'cancelled queued CloudSync work does not write after shutdown',
     );
 
+    const savedNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const status = await request(app).get('/api/settings/cloud').set(owner.authHeader);
+      assertEqual(status.status, 200, 'WaveCafee keeps a read-only legacy status response');
+      assertEqual(status.body.cloud_sync_enabled, false, 'legacy cloud sync remains disabled');
+      assertEqual(status.body.cloud_server_url, '', 'legacy FloAdmin URL is not exposed');
+
+      const legacyAccount = await request(app)
+        .get('/api/settings/cloud/account')
+        .set(owner.authHeader);
+      assertEqual(legacyAccount.status, 410, 'production blocks legacy cloud account requests');
+      assertEqual(
+        legacyAccount.body.code,
+        'legacy_cloud_disabled',
+        'production reports the retired cloud API code',
+      );
+
+      const legacyRegistration = await request(app)
+        .post('/api/settings/cloud/register')
+        .set(owner.authHeader)
+        .send({});
+      assertEqual(legacyRegistration.status, 410, 'production blocks legacy registration');
+    } finally {
+      if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = savedNodeEnv;
+    }
+
     const results = getResults();
     if (results.failed > 0)
       throw new Error(`${results.failed} cloud account status assertions failed`);
