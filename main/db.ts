@@ -10784,6 +10784,9 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
         cloud_last_heartbeat: '',
         cloud_last_error: '',
       };
+      // Remove unknown/obsolete FloAdmin settings too, not just the keys known
+      // to this version. The cloud_ namespace belongs to the retired adapter.
+      db.prepare("DELETE FROM settings WHERE key LIKE 'cloud_%'").run();
       const upsert = db.prepare(`
         INSERT INTO settings (key, value, updated_at)
         VALUES (?, ?, ?)
@@ -10793,6 +10796,14 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
       for (const [key, value] of Object.entries(disabledSettings)) {
         upsert.run(key, value, now());
+      }
+      // Do not let unsent FloAdmin orders/reports or support tickets be delivered
+      // by any later code path after this installation has migrated to WaveCafee.
+      for (const table of ['cloud_sync_outbox', 'support_ticket_outbox'] as const) {
+        const exists = db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+          .get(table);
+        if (exists) db.prepare(`DELETE FROM ${table}`).run();
       }
     },
   },
