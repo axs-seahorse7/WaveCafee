@@ -79,6 +79,7 @@ const PUBLIC_PATHS = [
   '/auth/register',
   '/auth/recover',
   '/setup',
+  '/license',
 ];
 
 export const PAGE_PERMISSIONS = [
@@ -112,9 +113,11 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   // see normalizePathname's doc comment for why this matters.
   const pathname = normalizePathname(usePathname());
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null); // null = still checking
+  const [licenseAccess, setLicenseAccess] = useState<'checking' | 'allowed' | 'required'>('checking');
 
   const isPublicPath = PUBLIC_PATHS.some((p) => pathname === p || pathname?.startsWith(p + '/'));
   const isSetupPath = pathname === '/setup' || pathname?.startsWith('/setup/');
+  const isLicensePath = pathname === '/license';
   const isStandalonePath =
     pathname?.startsWith('/kds') ||
     pathname?.startsWith('/server-standalone') ||
@@ -125,6 +128,41 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     clearStaleBodyPointerEvents();
   }, [pathname, user]);
+
+  useEffect(() => {
+    if (isStandalonePath) {
+      setLicenseAccess('allowed');
+      return;
+    }
+
+    let active = true;
+    const checkLicense = () => {
+      const getLicenseStatus = window.electronAPI?.getLicenseStatus;
+      if (!getLicenseStatus) {
+        setLicenseAccess('allowed');
+        return;
+      }
+      void getLicenseStatus()
+        .then((status) => {
+          if (!active) return;
+          if (!('required' in status)) {
+            setLicenseAccess('required');
+            return;
+          }
+          setLicenseAccess(status.required && !status.active ? 'required' : 'allowed');
+        })
+        .catch(() => {
+          if (active) setLicenseAccess('required');
+        });
+    };
+
+    checkLicense();
+    window.addEventListener('flo:license-updated', checkLicense);
+    return () => {
+      active = false;
+      window.removeEventListener('flo:license-updated', checkLicense);
+    };
+  }, [isStandalonePath]);
 
   useEffect(() => {
     // Standalone KDS, Server App, and paired customer display pages manage their own
@@ -167,8 +205,14 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     showPrintLanguageLoadErrorsToast(printLanguageLoadErrors);
   }, [printLanguageLoadErrors]);
 
-  // Single effect: determine where to redirect after auth state + setup status are known
+  // Single effect: license admission precedes setup and staff authentication.
   useEffect(() => {
+    if (licenseAccess === 'checking') return;
+    if (licenseAccess === 'required' && !isLicensePath) {
+      router.replace('/license');
+      return;
+    }
+    if (isLicensePath) return;
     if (loading) return; // wait for auth state to load
 
     // If we don't know setup status yet, fetch it
@@ -267,16 +311,18 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     isPublicPath,
     isSetupPath,
     isStandalonePath,
+    isLicensePath,
+    licenseAccess,
     needsSetup,
     pathname,
     router,
   ]);
 
-  if (isStandalonePath || isSetupPath) {
+  if (isStandalonePath || isSetupPath || isLicensePath) {
     return <>{children}</>;
   }
 
-  if (loading || needsSetup === null || needsSetup === true) {
+  if (licenseAccess === 'checking' || licenseAccess === 'required' || loading || needsSetup === null || needsSetup === true) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-muted">
         <div className="flex flex-col items-center gap-3">
