@@ -8,6 +8,7 @@ import { withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { recordAudit } from '../audit-log';
 import { assertOnlineAllowed } from '../offline-mode';
+import { isLegacyFloServiceAllowed } from '../legacy-flo-service-policy';
 import { PairingError } from './pairing';
 import { ConnectError, connectConnector } from './connector';
 import { EnrollError, clearEnrollFailure, enrollNow, forgetEnrollment } from './enroll';
@@ -63,6 +64,9 @@ function audit(
 }
 
 function requireOnline(): void {
+  if (!isLegacyFloServiceAllowed()) {
+    throw new ConnectError('not_enabled', 409, 'FloConnect is not available in packaged WaveCafee builds');
+  }
   if (isDemoMode()) throw new ConnectError('offline_mode', 403, 'FloConnect is off in Demo mode');
   try {
     assertOnlineAllowed('FloConnect');
