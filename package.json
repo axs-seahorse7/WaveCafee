@@ -511,8 +511,8 @@
     ],
     "publish": {
       "provider": "github",
-      "owner": "FreeOpenSourcePOS",
-      "repo": "FloCafe",
+      "owner": "axs-seahorse7",
+      "repo": "WaveCafee",
       "releaseType": "release",
       "channel": "latest"
     },
