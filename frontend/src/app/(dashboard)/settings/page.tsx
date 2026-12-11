@@ -3203,33 +3203,11 @@ export default function SettingsPage() {
         return;
       }
       if (tab === 'privacy') {
-        setCloudPrivacyHydrated(false);
-        const [analyticsResponse, telemetryResponse, diagnosticsResponse] = await Promise.all([
-          get('/settings/product-analytics').catch(() => null),
-          get('/settings/telemetry_enabled').catch(() => null),
-          get('/settings/diagnostics_consent').catch(() => null),
-        ]);
-        if (!active()) return;
-        setAnalyticsLevel(
-          analyticsResponse?.data?.level ??
-            (telemetryResponse?.data.setting?.value === 'true' ? 'anonymous' : 'off'),
-        );
-        setDiagnosticsConsent(
-          diagnosticsResponse ? diagnosticsResponse.data.setting?.value !== 'false' : true,
-        );
-        const [cloudLoaded, accountLoaded] = await Promise.all([
-          canManageCloud
-            ? loadCloud(true)
-                .then(() => true)
-                .catch((error) => {
-                  if (isRequestCancelled(error)) throw error;
-                  return false;
-                })
-            : Promise.resolve(true),
-          isOwner ? fetchCloudAccount(signal) : Promise.resolve(true),
-        ]);
-        if (!cloudLoaded || !accountLoaded) throw new Error('Privacy hydration failed');
-        if (active()) setCloudPrivacyHydrated(true);
+        // Legacy telemetry, diagnostics transmission, and FloAdmin cloud account
+        // controls are not enabled in WaveCafee. Do not hydrate them from remote APIs.
+        setAnalyticsLevel('off');
+        setDiagnosticsConsent(false);
+        setCloudPrivacyHydrated(true);
         return;
       }
       if (tab === 'data') {
@@ -3251,7 +3229,6 @@ export default function SettingsPage() {
         return;
       }
       if (tab === 'account') {
-        if (isOwner) await fetchCloudAccount(signal);
         return;
       }
       if (tab === 'about') {
@@ -3276,9 +3253,6 @@ export default function SettingsPage() {
           } catch (error) {
             if (isRequestCancelled(error)) throw error;
           }
-        }
-        if (canManageCloud || canManageMobileAccess) {
-          await loadCloud(!includeStatusOnly && canManageCloud);
         }
       }
     } catch (error) {
@@ -6548,7 +6522,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
-              {isOwner && (
+              {false && isOwner && (
                 <div
                   data-setting-section="account-contact-email"
                   className={`rounded-xl border p-6 ${cloudAccountAvailable && cloudAccount?.email && !cloudAccount.verified ? 'border-red-200 dark:border-red-800/40 bg-red-50/40 dark:bg-red-950/20' : 'border-border bg-card'}`}
@@ -6670,7 +6644,9 @@ export default function SettingsPage() {
           <TabsContent value="privacy">
             <SettingsTabShell>
               <OfflineModeCard canManage={tenantCan(currentTenant, 'offline-mode.manage')} />
-              <div
+              {false && (
+                <>
+<div
                 data-setting-section="privacy-telemetry"
                 className="bg-card rounded-xl border border-border p-6 space-y-4"
               >
@@ -6850,6 +6826,8 @@ export default function SettingsPage() {
                   <p className="mt-3 text-xs text-muted-foreground">{t('cloudTelemetryNote')}</p>
                 </div>
               )}
+                </>
+              )}
             </SettingsTabShell>
           </TabsContent>
 
@@ -7023,7 +7001,8 @@ export default function SettingsPage() {
             {canManageMobileAccess ? (
               <SettingsTabShell title={t('tabMobileAccess')}>
                 {/* FloAdmin — cloud services */}
-                <div
+                {false && (
+                  <div
                   data-setting-section="floadmin-reporting"
                   className="bg-card rounded-xl border border-border p-6 space-y-5"
                 >
@@ -7202,6 +7181,7 @@ export default function SettingsPage() {
                     </>
                   )}
                 </div>
+                  )}
 
                 {/* RevFlo — app download */}
                 <div
