@@ -71,6 +71,35 @@ async function main() {
       },
     });
     assertEqual(productionTicket.status, 410, 'production support route returns Gone');
+
+    const cloudSettingsResponse = await api(baseUrl, '/api/settings/cloud', {
+      method: 'GET',
+      headers: owner.authHeader,
+    });
+    assertEqual(cloudSettingsResponse.status, 410, 'legacy FloAdmin cloud settings return Gone');
+
+    const telemetryOptInResponse = await api(baseUrl, '/api/settings/telemetry_enabled', {
+      method: 'PUT',
+      headers: owner.authHeader,
+      body: { value: 'true' },
+    });
+    assertEqual(
+      telemetryOptInResponse.status,
+      409,
+      'production settings API rejects attempts to re-enable telemetry',
+    );
+
+    const analyticsOptInResponse = await api(baseUrl, '/api/settings/product-analytics', {
+      method: 'PUT',
+      headers: owner.authHeader,
+      body: { level: 'anonymous' },
+    });
+    assertEqual(
+      analyticsOptInResponse.status,
+      409,
+      'production settings API rejects attempts to re-enable product analytics',
+    );
+
     const outboxAfterProduction = (
       db.prepare('SELECT COUNT(*) AS count FROM support_ticket_outbox').get() as { count: number }
     ).count;
