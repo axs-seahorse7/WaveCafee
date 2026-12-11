@@ -1,5 +1,7 @@
 import * as assert from 'node:assert/strict';
 
+process.env.NODE_ENV = 'test';
+
 const Module = require('module');
 const originalLoad = Module._load;
 let telemetryEnabled = true;
@@ -10,7 +12,7 @@ let responseStatus = 200;
 let sendCount = 0;
 
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
-  if (request === 'electron') return { app: { isPackaged: true, getVersion: () => '3.12.22' } };
+  if (request === 'electron') return { app: { isPackaged: false, getVersion: () => '3.12.22' } };
   if (request.endsWith('/main/db') || request === '../db') {
     return {
       ensureTelemetryAnonId: () => 'anonymous-install-id',
