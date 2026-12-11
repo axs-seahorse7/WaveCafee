@@ -55,6 +55,14 @@ type CloudVerifyResponse = {
   license?: { token?: string };
 };
 
+const REMOTE_BLOCKED_STATUSES = new Set([
+  'revoked',
+  'cafe_inactive',
+  'not_found',
+  'expired',
+  'not_yet_valid',
+]);
+
 let cloudCheckTimer: ReturnType<typeof setInterval> | null = null;
 let cloudCheckInFlight: Promise<LicenseStatus> | null = null;
 let lastCloudCheckUnavailable = false;
@@ -179,13 +187,7 @@ function writeStoredLicense(input: {
          last_verified_at = excluded.last_verified_at,
          updated_at = excluded.updated_at`,
     )
-    .run(
-      input.token,
-      input.licenseId,
-      input.remoteStatus,
-      input.lastVerifiedAt,
-      now(),
-    );
+    .run(input.token, input.licenseId, input.remoteStatus, input.lastVerifiedAt, now());
 }
 
 function localLicenseStatus(payload: LicensePayload): string {
@@ -240,14 +242,8 @@ function buildLicenseStatus(
   }
 
   let status = localLicenseStatus(payload);
-  if (status === 'active') {
-    if (
-      ['revoked', 'cafe_inactive', 'not_found', 'expired', 'not_yet_valid'].includes(
-        stored.remote_status,
-      )
-    ) {
-      status = stored.remote_status;
-    }
+  if (status === 'active' && REMOTE_BLOCKED_STATUSES.has(stored.remote_status)) {
+    status = stored.remote_status;
   }
 
   return {
@@ -362,15 +358,9 @@ export async function activateLicenseToken(token: string): Promise<LicenseStatus
     }
     lastCloudCheckUnavailable = verified.onlineStatus === 'unavailable';
     if (verified.onlineStatus === 'unavailable') {
-      throw new Error(
-        'Internet connection is required for first-time activation. ' +
-          'Your previous license, if any, was preserved.',
-      );
+      throw new Error('Online first-time activation required. Previous license was preserved.');
     }
-    throw new Error(
-      `Cloud did not confirm an active license (${verified.status}). ` +
-        'Check the token or contact WaveCafee support.',
-    );
+    throw new Error(`Cloud rejected the license: ${verified.status}`);
   }
   return verified;
 }
