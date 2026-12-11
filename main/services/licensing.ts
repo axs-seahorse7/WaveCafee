@@ -326,6 +326,7 @@ export async function activateLicenseToken(token: string): Promise<LicenseStatus
     );
   }
 
+  const previous = readStoredLicense();
   writeStoredLicense({
     token: token.trim(),
     licenseId: payload.licenseId,
@@ -334,7 +335,25 @@ export async function activateLicenseToken(token: string): Promise<LicenseStatus
   });
 
   lastCloudCheckUnavailable = false;
-  return refreshLicenseFromCloud();
+  const verified = await refreshLicenseFromCloud();
+  if (verified.onlineStatus !== 'verified' || !verified.active) {
+    if (previous) {
+      writeStoredLicense({
+        token: previous.token,
+        licenseId: previous.license_id,
+        remoteStatus: previous.remote_status,
+        lastVerifiedAt: previous.last_verified_at,
+      });
+    } else {
+      getDatabase().prepare('DELETE FROM license_state WHERE id = 1').run();
+    }
+    lastCloudCheckUnavailable = verified.onlineStatus === 'unavailable';
+    if (verified.onlineStatus === 'unavailable') {
+      throw new Error('Internet connection is required for first-time activation. Your previous license, if any, was preserved.');
+    }
+    throw new Error(`Cloud did not confirm an active license (${verified.status}). Check the token or contact WaveCafee support.`);
+  }
+  return verified;
 }
 
 export function isLicenseProtectedOrderWrite(method: string, pathname: string): boolean {
