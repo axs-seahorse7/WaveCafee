@@ -1073,7 +1073,6 @@ export class CloudSyncService {
   isCloudAccountAvailable(): boolean {
     const settings = this.readSettings(getDatabase());
     return (
-      settings.cloud_sync_enabled === '1' &&
       settings.cloud_registration_status === 'registered' &&
       Boolean(settings.cloud_api_key) &&
       settings.cloud_services_disabled_by_user !== 'true' &&
