@@ -33,9 +33,16 @@ export type PostHogEnvironment = 'production' | 'development';
 
 /**
  * PostHog is a legacy Flo collector. WaveCafee has no owned analytics endpoint,
- * so the client must remain disconnected in every build until one is implemented.
+ * so production builds remain disconnected. Tests may opt in to a mocked client
+ * only under NODE_ENV=test.
  */
 export function postHogEnvironment(): PostHogEnvironment | null {
+  if (
+    process.env.NODE_ENV === 'test' &&
+    process.env.WAVECAFEE_ENABLE_LEGACY_COLLECTORS_IN_TESTS === '1'
+  ) {
+    return 'development';
+  }
   return null;
 }
 
