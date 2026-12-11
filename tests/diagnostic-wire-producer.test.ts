@@ -34,6 +34,7 @@ async function waitFor(predicate: () => boolean, message: string): Promise<void>
 
 async function main() {
   process.env.NODE_ENV = 'test';
+  delete process.env.CI;
   const priorFetch = globalThis.fetch;
   const priorSignedFetch = (cloudSync as any).signedFetch;
   const priorOffline = process.env.FLO_MATRIX_OFFLINE;
