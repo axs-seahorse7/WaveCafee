@@ -90,13 +90,10 @@ async function main() {
   const originalElectronRunAsNode = process.env.ELECTRON_RUN_AS_NODE;
   process.env.NODE_ENV = 'production';
   delete process.env.ELECTRON_RUN_AS_NODE;
-  mockApp.isPackaged = true;
-  assert.equal(isLegacyFloServiceAllowed(), false, 'packaged WaveCafee must block legacy Flo services');
-  mockApp.isPackaged = false;
-  assert.equal(isLegacyFloServiceAllowed(), true, 'unpackaged contributor builds retain test/dev access');
-  mockApp.isPackaged = true;
+  assert.equal(isLegacyFloServiceAllowed(true), false, 'packaged WaveCafee must block legacy Flo services');
+  assert.equal(isLegacyFloServiceAllowed(false), true, 'unpackaged contributor builds retain test/dev access');
   process.env.ELECTRON_RUN_AS_NODE = '1';
-  assert.equal(isLegacyFloServiceAllowed(), true, 'Electron-as-Node test runners may exercise legacy service tests');
+  assert.equal(isLegacyFloServiceAllowed(true), true, 'Electron-as-Node test runners may exercise legacy service tests');
   if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
   else process.env.NODE_ENV = originalNodeEnv;
   if (originalElectronRunAsNode === undefined) delete process.env.ELECTRON_RUN_AS_NODE;
