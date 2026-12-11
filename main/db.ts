@@ -10753,6 +10753,60 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
     },
   },
+  {
+    version: 142,
+    name: 'disable_legacy_flo_cloud_for_wavecafee',
+    up: () => {
+      const disabledSettings: Record<string, string> = {
+        cloud_server_url: '',
+        cloud_api_key: '',
+        cloud_store_id: '',
+        cloud_pos_id: '',
+        cloud_pos_hash: '',
+        cloud_device_secret: '',
+        cloud_device_created_at: '',
+        cloud_sync_enabled: '0',
+        cloud_orders_enabled: '0',
+        cloud_reports_enabled: '0',
+        cloud_command_polling_enabled: '0',
+        cloud_connected: 'false',
+        cloud_registration_status: 'unregistered',
+        cloud_services_disabled_by_user: 'true',
+        cloud_last_sync: '',
+        cloud_last_heartbeat: '',
+        cloud_last_error: '',
+        email_product_updates: 'false',
+        email_marketing: 'false',
+      };
+
+      // Drop the entire retired adapter namespace so unknown keys from older
+      // FloCafe versions cannot silently re-enable registration or commands.
+      db.prepare("DELETE FROM settings WHERE key GLOB 'cloud_*'").run();
+      const upsert = db.prepare(`
+        INSERT INTO settings (key, value, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET
+          value = excluded.value,
+          updated_at = excluded.updated_at
+      `);
+      for (const [key, value] of Object.entries(disabledSettings)) {
+        upsert.run(key, value, now());
+      }
+
+      // Do not deliver queued reports, support tickets, or sync events to
+      // FloAdmin after upgrading this database to WaveCafee.
+      for (const table of [
+        'cloud_sync_outbox',
+        'support_ticket_outbox',
+        'store_diagnostics_outbox',
+      ] as const) {
+        const exists = db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+          .get(table);
+        if (exists) db.prepare(`DELETE FROM ${table}`).run();
+      }
+    },
+  },
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */
@@ -11910,14 +11964,15 @@ function seedCloudSyncDefaults(): void {
   const serverUrl = getSettingValue('cloud_server_url');
   if (!serverUrl) upsertSetting('cloud_server_url', '');
 
+  // WaveCafee retires the inherited FloAdmin adapter. Do not mint device
+  // identities or prepare remote registration for new installations.
   insertSettingIfMissing('cloud_sync_enabled', '0');
   insertSettingIfMissing('cloud_orders_enabled', '0');
   insertSettingIfMissing('cloud_reports_enabled', '0');
   insertSettingIfMissing('cloud_command_polling_enabled', '0');
   insertSettingIfMissing('cloud_connected', 'false');
   insertSettingIfMissing('cloud_registration_status', 'unregistered');
-
-  ensureCloudIdentity();
+  insertSettingIfMissing('cloud_services_disabled_by_user', 'true');
 }
 
 function seedWhatsAppDefaults(): void {
@@ -11978,6 +12033,7 @@ function seedInstallDefaults(): void {
   insert('cloud_reports_enabled', '0');
   insert('cloud_command_polling_enabled', '0');
   insert('cloud_registration_status', 'unregistered');
+  insert('cloud_services_disabled_by_user', 'true');
   insert('anonymous_data_consent', 'true');
   insert('telemetry_enabled', 'true');
   insert(
