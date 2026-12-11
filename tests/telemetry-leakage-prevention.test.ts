@@ -108,7 +108,7 @@ async function run() {
     mockVersion = '3.14.0-beta.1';
     assertOrThrow(isTelemetrySuppressed(), 'packaged beta WaveCafee build remains blocked');
 
-    // 10. Fixture version 2.7.2-test suppresses telemetry by default, but allows telemetry when FLO_TELEMETRY_DEV=1.
+    // 10. Test-looking versions and developer flags cannot bypass the packaged-app guard.
     mockVersion = '2.7.2-test';
     delete process.env.FLO_TELEMETRY_DEV;
     assertOrThrow(isTelemetrySuppressed(), 'Version "2.7.2-test" suppresses telemetry by default');
@@ -149,15 +149,21 @@ async function run() {
 
     // 13. NODE_ENV=test suppresses telemetry in packaged mode when FLO_MATRIX_OFFLINE is unset.
     process.env.NODE_ENV = 'test';
+    process.env.WAVECAFEE_POSTHOG_TEST = '1';
+    process.env.FLO_POSTHOG_DEV = '1';
+    process.env.FLO_TELEMETRY_DEV = '1';
     delete process.env.FLO_MATRIX_OFFLINE;
     mockPackaged = true;
     mockVersion = '3.13.0';
-    assertOrThrow(isTelemetrySuppressed(), 'NODE_ENV=test suppresses telemetry in packaged mode');
+    assertOrThrow(isTelemetrySuppressed(), 'NODE_ENV=test cannot enable packaged telemetry');
     assertEqualOrThrow(
       postHogEnvironment(),
       null,
-      'NODE_ENV=test suppresses PostHog in packaged mode',
+      'test opt-ins cannot enable PostHog in a packaged app',
     );
+    delete process.env.WAVECAFEE_POSTHOG_TEST;
+    delete process.env.FLO_POSTHOG_DEV;
+    delete process.env.FLO_TELEMETRY_DEV;
 
     // 14. Server error sanitization bounds and safety checks.
     const { sanitizeServerError } = require('../frontend/src/lib/order-attempt');
