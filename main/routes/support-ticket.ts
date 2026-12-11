@@ -144,6 +144,9 @@ function statusHandler(req: Request, res: Response) {
 }
 
 async function submitTicketHandler(req: Request, res: Response) {
+  return res.status(410).json({ error: 'Legacy FloAdmin support-ticket delivery is disabled in WaveCafee.' });
+
+  // Legacy FloAdmin ticket queue retained temporarily for migration compatibility.
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const subject = String(body.subject || '')
     .trim()
