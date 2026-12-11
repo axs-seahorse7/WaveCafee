@@ -162,7 +162,10 @@ export default function LicensePage() {
             )}
 
             {error && (
-              <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+              >
                 {error}
               </div>
             )}
@@ -183,10 +186,15 @@ export default function LicensePage() {
                     disabled={submitting}
                   />
                   <p className="text-xs text-muted-foreground">
-                    The token is verified locally with the bundled public key. No café orders or sales data are sent to Cloud.
+                    The token is verified locally with the bundled public key. No café orders or
+                    sales data are sent to Cloud.
                   </p>
                 </div>
-                <Button className="w-full" onClick={activate} disabled={submitting || !token.trim()}>
+                <Button
+                  className="w-full"
+                  onClick={activate}
+                  disabled={submitting || !token.trim()}
+                >
                   {submitting ? (
                     <>
                       <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
@@ -226,7 +234,8 @@ export default function LicensePage() {
         </Card>
 
         <p className="text-center text-xs text-muted-foreground">
-          Orders, billing, and café data stay on the local host. Cloud is used for subscription verification only.
+          Orders, billing, and café data stay on the local host. Cloud is used for subscription
+          verification only.
         </p>
       </div>
     </main>
