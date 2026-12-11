@@ -46,7 +46,7 @@ function createToken(privateKey, overrides = {}) {
   const payloadBytes = Buffer.from(JSON.stringify(payload), 'utf8');
   const payloadBase64 = payloadBytes.toString('base64url');
   const signature = crypto.sign(null, payloadBytes, privateKey).toString('base64url');
-  return { payload, token: \`\${payloadBase64}.\${signature}\` };
+  return { payload, token: `${payloadBase64}.${signature}` };
 }
 
 function main() {
@@ -61,14 +61,14 @@ function main() {
   const modifiedPayload = JSON.parse(Buffer.from(payloadBase64, 'base64url').toString('utf8'));
   modifiedPayload.planName = 'Lifetime';
   const modifiedBytes = Buffer.from(JSON.stringify(modifiedPayload), 'utf8');
-  const modifiedToken = \`\${modifiedBytes.toString('base64url')}.\${signature}\`;
+  const modifiedToken = `${modifiedBytes.toString('base64url')}.${signature}`;
   assert.throws(
     () => verifyLicenseToken(modifiedToken, [publicKey]),
     /signature is invalid/,
     'editing signed payload bytes invalidates the license',
   );
 
-  const alteredSignature = \`\${payloadBase64}.\${signature.slice(0, -1)}\${signature.endsWith('A') ? 'B' : 'A'}\`;
+  const alteredSignature = `${payloadBase64}.${signature.slice(0, -1)}${signature.endsWith('A') ? 'B' : 'A'}`;
   assert.throws(
     () => verifyLicenseToken(alteredSignature, [publicKey]),
     /signature is invalid/,
