@@ -6,6 +6,7 @@
  *
  * Usage: node tests/run-electron-node-test.cjs tests/support-ticket.test.ts
  */
+process.env.NODE_ENV = 'test';
 const Module = require('module');
 const originalLoad = Module._load;
 const fs = require('fs');
