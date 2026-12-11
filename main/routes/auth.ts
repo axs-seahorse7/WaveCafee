@@ -1823,8 +1823,6 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Invalid service model' });
     }
 
-    const cloudSyncEnabled = false;
-
     let userId = '';
     const hashedPassword = bcrypt.hashSync(password, 10);
     const hashedApprovalPin = bcrypt.hashSync(ownerApprovalPin, 10);
