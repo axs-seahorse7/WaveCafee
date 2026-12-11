@@ -31,7 +31,7 @@ export default function LicensePage() {
     setError('');
     try {
       const result = refreshCloud ? await api.refreshLicense() : await api.getLicenseStatus();
-      if ('error' in result) {
+      if (!('required' in result)) {
         setError(result.error ?? 'License operation failed.');
         setStatus(null);
       } else {
@@ -64,7 +64,7 @@ export default function LicensePage() {
     setError('');
     try {
       const result = await window.electronAPI.activateLicense(token.trim());
-      if ('error' in result) {
+      if (!('required' in result)) {
         setError(result.error ?? 'License operation failed.');
         return;
       }
