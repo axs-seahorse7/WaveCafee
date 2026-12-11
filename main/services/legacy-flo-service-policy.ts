@@ -1,6 +1,6 @@
 /**
- * The FloAdmin cloud, telemetry collector, and tax-pack catalog belong to the
- * upstream FloCafe distribution. Packaged WaveCafee builds must never contact
+ * The FloAdmin cloud, telemetry collector, tax-pack catalog, ordering gateway,
+ * and FloConnect relay belong to the upstream FloCafe distribution. Packaged WaveCafee builds must never contact
  * those services. Keep the legacy paths available only to unpackaged
  * contributor builds and Electron-as-Node test runners.
  */
