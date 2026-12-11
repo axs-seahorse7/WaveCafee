@@ -27,7 +27,7 @@ In packaged, non-demo builds, the local API refuses these operations unless the 
 - Creating an order.
 - Adding items to an existing order.
 - Creating a held order.
-- Simulating a channel order or accepting an incoming channel order.
+- Submitting external integration orders, simulating a channel order, or accepting an incoming channel order.
 
 The gate does not block reading order history or reports, or settling payments on orders that already exist. The database and operational data remain local. License verification does not upload orders, sales totals, customer records, or payment details.
 
