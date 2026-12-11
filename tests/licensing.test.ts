@@ -68,7 +68,7 @@ function main() {
     'editing signed payload bytes invalidates the license',
   );
 
-  const alteredSignature = `${payloadBase64}.${signature.slice(0, -1)}${signature.endsWith('A') ? 'B' : 'A'}`;
+  const alteredSignature = `${payloadBase64}.${signature.slice(0, 10)}${signature[10] === 'A' ? 'B' : 'A'}${signature.slice(11)}`;
   assert.throws(
     () => verifyLicenseToken(alteredSignature, [publicKey]),
     /signature is invalid/,
