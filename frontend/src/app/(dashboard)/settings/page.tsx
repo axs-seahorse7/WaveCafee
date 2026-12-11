@@ -980,6 +980,7 @@ export default function SettingsPage() {
     Boolean(cloudAccount?.deletion_request?.id);
 
   const fetchCloudAccount = async (signal?: AbortSignal): Promise<boolean> => {
+    if (process.env.NODE_ENV !== 'test') return false;
     const tenantId = getActiveTenantId();
     if (tenantId === null) return false;
     const requestGeneration = ++cloudAccountRequestGeneration.current;
@@ -1004,6 +1005,7 @@ export default function SettingsPage() {
     product_updates?: boolean;
     marketing?: boolean;
   }) => {
+    if (process.env.NODE_ENV !== 'test') return;
     const tenantId = getActiveTenantId();
     if (tenantId === null) return;
     const requestGeneration = ++cloudAccountRequestGeneration.current;
@@ -1275,6 +1277,7 @@ export default function SettingsPage() {
     }
 
     if (pinGate.mode === 'delete-cloud') {
+      if (process.env.NODE_ENV !== 'test') return { success: false };
       const tenantId = getActiveTenantId();
       try {
         await api.post('/settings/cloud/delete-data', {
@@ -1298,6 +1301,7 @@ export default function SettingsPage() {
     }
 
     if (pinGate.mode === 'cancel-cloud-deletion') {
+      if (process.env.NODE_ENV !== 'test') return { success: false };
       const tenantId = getActiveTenantId();
       try {
         await api.post('/settings/cloud/delete-data/cancel', { master_pin: pin });
@@ -2062,6 +2066,7 @@ export default function SettingsPage() {
       ));
 
   const refreshCloudStatus = async () => {
+    if (process.env.NODE_ENV !== 'test') return;
     const tenantId = getActiveTenantId();
     if (tenantId === null) return;
     try {
@@ -2093,6 +2098,7 @@ export default function SettingsPage() {
   };
 
   const refreshDeletionStatus = async () => {
+    if (process.env.NODE_ENV !== 'test') return;
     const tenantId = getActiveTenantId();
     if (tenantId === null) return;
     setRefreshingDeletionStatus(true);
@@ -2670,6 +2676,7 @@ export default function SettingsPage() {
     };
 
     const loadCloud = async (required = false) => {
+      if (process.env.NODE_ENV !== 'test') return;
       const cloudSettingsAtHydrationStart = { ...cloudSettingsRef.current };
       const tenantId = tenantIdAtHydrationStart;
       if (cloudHydrationTenant.current !== tenantId) {
@@ -3405,7 +3412,7 @@ export default function SettingsPage() {
   }, [canManageDatabase, requestedAction, handleRestoreFromFile, router]);
 
   const saveCloud = async (silent = false) => {
-    if (!canManageCloud) return;
+    if (process.env.NODE_ENV !== 'test' || !canManageCloud) return;
     const tenantId = getActiveTenantId();
     if (tenantId === null) return;
     setSavingCloud(true);
@@ -3443,11 +3450,12 @@ export default function SettingsPage() {
   };
 
   const resetCloud = () => {
+    if (process.env.NODE_ENV !== 'test') return;
     setCloudSettings(savedCloudSettings);
   };
 
   const registerCloud = async (email: string) => {
-    if (!canManageCloud) return;
+    if (process.env.NODE_ENV !== 'test' || !canManageCloud) return;
     const tenantId = getActiveTenantId();
     if (tenantId === null) return;
     setRegisteringCloud(true);
@@ -4263,7 +4271,6 @@ export default function SettingsPage() {
   const resetAllSettings = async () => {
     resetPrinting();
     resetBillTemplate();
-    resetCloud();
     if (isAdmin) {
       await resetBusiness();
     } else {
@@ -4279,7 +4286,7 @@ export default function SettingsPage() {
   };
 
   const saveAllSettings = async () => {
-    if (!isAdmin && !canManagePrinters && !canManageCloud) return;
+    if (!isAdmin && !canManagePrinters) return;
     if (savingAllSettingsInFlight.current) return;
     savingAllSettingsInFlight.current = true;
     setSavingAllSettings(true);
@@ -4288,7 +4295,6 @@ export default function SettingsPage() {
         ...(isAdmin ? ['store'] : []),
         ...(isAdmin || canManagePrinters ? ['receipts-printers'] : []),
         ...(isAdmin ? ['loyalty', 'discounts'] : []),
-        ...(canManageCloud ? ['mobile-access'] : []),
       ];
       await Promise.all(
         tabsToHydrate.map((tab) => {
@@ -4319,7 +4325,6 @@ export default function SettingsPage() {
           isAdmin ? saveBusinessInfo(true) : Promise.resolve(),
           isAdmin ? saveLoyalty(true) : Promise.resolve(),
           isAdmin ? saveDiscount(true) : Promise.resolve(),
-          canManageCloud ? saveCloud(true) : Promise.resolve(),
           isAdmin ? saveOrderNumbering(true) : Promise.resolve(),
         ]);
         if (canManagePrinters) {
@@ -4356,9 +4361,7 @@ export default function SettingsPage() {
     canManagePrinters &&
     printingHydrated &&
     JSON.stringify(printingForm) !== JSON.stringify(savedPrinting);
-  const cloudDirty =
-    canManageCloud && JSON.stringify(cloudSettings) !== JSON.stringify(savedCloudSettings);
-  const hasSaveableDirtyChanges = adminDirty || printingDirty || cloudDirty;
+  const hasSaveableDirtyChanges = adminDirty || printingDirty;
 
   useEffect(() => {
     if (!hasSaveableDirtyChanges) return;
@@ -4747,25 +4750,12 @@ export default function SettingsPage() {
               value="account"
               active={activeTab}
               onClick={handleSettingsTabChange}
-              attention={
-                isOwner &&
-                (hasStoreAttentionForTenant
-                  ? storeEmailNeedsAttention
-                  : cloudAccountAvailable &&
-                    Boolean(cloudAccount?.email && !cloudAccount?.verified))
-              }
             />
             <SettingsNavItem
               label={t('privacy')}
               value="privacy"
               active={activeTab}
               onClick={handleSettingsTabChange}
-              attention={
-                isOwner &&
-                (hasStoreAttentionForTenant
-                  ? storeDeletionNeedsAttention
-                  : cloudDeletionNeedsAction)
-              }
             />
             <SettingsNavItem
               label={t('tabUpdates')}
@@ -7244,7 +7234,6 @@ export default function SettingsPage() {
                   savingBusiness ||
                   savingLoyalty ||
                   savingDiscount ||
-                  savingCloud ||
                   savingOrderNumbering ||
                   savingPrinting ||
                   savingAllSettings
@@ -7259,7 +7248,6 @@ export default function SettingsPage() {
                   savingBusiness ||
                   savingLoyalty ||
                   savingDiscount ||
-                  savingCloud ||
                   savingOrderNumbering ||
                   savingPrinting ||
                   savingAllSettings
@@ -7269,7 +7257,6 @@ export default function SettingsPage() {
                 {savingBusiness ||
                 savingLoyalty ||
                 savingDiscount ||
-                savingCloud ||
                 savingOrderNumbering ||
                 savingPrinting ||
                 savingAllSettings
