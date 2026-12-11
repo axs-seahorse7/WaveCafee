@@ -932,7 +932,13 @@ export class CloudSyncService {
     this.shutdownController = new AbortController();
     this.runtimeStarted = true;
     const settings = this.readSettings(getDatabase());
-    if (!isCloudDeletionBlocking(settings.cloud_deletion_status)) ensureCloudIdentity();
+    if (
+      settings.cloud_sync_enabled === '1' &&
+      settings.cloud_services_disabled_by_user !== 'true' &&
+      !isCloudDeletionBlocking(settings.cloud_deletion_status)
+    ) {
+      ensureCloudIdentity();
+    }
     this.reload();
     // Register once at boot. The v2 endpoint creates/finds the live store and
     // returns a working API key immediately; there is no claim or pending state.
@@ -1067,6 +1073,7 @@ export class CloudSyncService {
   isCloudAccountAvailable(): boolean {
     const settings = this.readSettings(getDatabase());
     return (
+      settings.cloud_sync_enabled === '1' &&
       settings.cloud_registration_status === 'registered' &&
       Boolean(settings.cloud_api_key) &&
       settings.cloud_services_disabled_by_user !== 'true' &&
@@ -1078,10 +1085,22 @@ export class CloudSyncService {
     const db = getDatabase();
     const s = this.readSettings(db);
     const deletionBlocked = isCloudDeletionBlocking(s.cloud_deletion_status);
-    if (!this.cloudDeletionInProgress && !deletionBlocked) ensureCloudIdentity();
+    if (
+      s.cloud_sync_enabled === '1' &&
+      s.cloud_services_disabled_by_user !== 'true' &&
+      !this.cloudDeletionInProgress &&
+      !deletionBlocked
+    ) {
+      ensureCloudIdentity();
+    }
     const refreshed = this.readSettings(db);
+    const legacyCloudEnabled =
+      refreshed.cloud_sync_enabled === '1' &&
+      refreshed.cloud_services_disabled_by_user !== 'true';
     return {
-      cloud_server_url: refreshed.cloud_server_url || DEFAULT_CLOUD_SERVER_URL,
+      cloud_server_url: legacyCloudEnabled
+        ? refreshed.cloud_server_url || DEFAULT_CLOUD_SERVER_URL
+        : '',
       cloud_pos_hash: refreshed.cloud_pos_hash || null,
       cloud_pos_id: refreshed.cloud_pos_id || null,
       cloud_sync_enabled: refreshed.cloud_sync_enabled === '1',
@@ -3420,21 +3439,25 @@ export class CloudSyncService {
   private loadSettings(ensureIdentity = true): CloudSettings | null {
     try {
       const db = getDatabase();
-      if (ensureIdentity) ensureCloudIdentity();
       const s = this.readSettings(db);
-      const server_url = normalizeCloudServerUrl(s.cloud_server_url || DEFAULT_CLOUD_SERVER_URL);
+      const enabled = s.cloud_sync_enabled === '1' && s.cloud_services_disabled_by_user !== 'true';
+      if (ensureIdentity && enabled) ensureCloudIdentity();
+      const refreshed = ensureIdentity && enabled ? this.readSettings(db) : s;
+      const server_url = normalizeCloudServerUrl(
+        refreshed.cloud_server_url || DEFAULT_CLOUD_SERVER_URL,
+      );
       return {
         server_url,
-        api_key: s.cloud_api_key || '',
-        store_id: s.cloud_store_id || '',
-        pos_id: s.cloud_pos_id || '',
-        pos_hash: s.cloud_pos_hash || '',
-        sync_enabled: s.cloud_sync_enabled === '1',
-        reports_enabled: s.cloud_reports_enabled === '1',
-        command_polling_enabled: s.cloud_command_polling_enabled === '1',
-        cloud_registration_status: s.cloud_registration_status || 'unregistered',
-        cloud_deletion_status: s.cloud_deletion_status || '',
-        cloud_deletion_outcome: s.cloud_deletion_outcome || '',
+        api_key: refreshed.cloud_api_key || '',
+        store_id: refreshed.cloud_store_id || '',
+        pos_id: refreshed.cloud_pos_id || '',
+        pos_hash: refreshed.cloud_pos_hash || '',
+        sync_enabled: refreshed.cloud_sync_enabled === '1',
+        reports_enabled: refreshed.cloud_reports_enabled === '1',
+        command_polling_enabled: refreshed.cloud_command_polling_enabled === '1',
+        cloud_registration_status: refreshed.cloud_registration_status || 'unregistered',
+        cloud_deletion_status: refreshed.cloud_deletion_status || '',
+        cloud_deletion_outcome: refreshed.cloud_deletion_outcome || '',
       };
     } catch (err) {
       log.warn('[CloudSync] settings unavailable', (err as Error).message);
