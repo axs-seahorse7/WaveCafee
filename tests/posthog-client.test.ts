@@ -70,7 +70,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron') {
     return {
       app: {
-        isPackaged: true,
+        isPackaged: false,
         getPath: () => testDir,
         getVersion: () => '9.9.9-test',
       },
