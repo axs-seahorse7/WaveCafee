@@ -37,11 +37,10 @@ import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 
 export const DEFAULT_CLOUD_SERVER_URL = 'https://blue.flopos.com/';
 
-export function isFloAdminCloudEnabled(): boolean {
-  return (
-    process.env.NODE_ENV === 'test' ||
-    process.env.WAVECAFEE_ENABLE_FLOADMIN_CLOUD === '1'
-  );
+export function isFloAdminCloudEnabled(
+  env: { NODE_ENV?: string; WAVECAFEE_ENABLE_FLOADMIN_CLOUD?: string } = process.env,
+): boolean {
+  return env.NODE_ENV === 'test' || env.WAVECAFEE_ENABLE_FLOADMIN_CLOUD === '1';
 }
 
 const HEARTBEAT_INTERVAL_MS = 5 * 60_000;
