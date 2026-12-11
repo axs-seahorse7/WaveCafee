@@ -333,10 +333,10 @@ export async function activateLicenseToken(token: string): Promise<LicenseStatus
 
 export function isLicenseProtectedOrderWrite(method: string, pathname: string): boolean {
   if (method.toUpperCase() !== 'POST') return false;
-  const normalizedPath = pathname.toLowerCase().replace(/\\/+$/, '') || '/';
+  const normalizedPath = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   return (
     normalizedPath === '/api/orders' ||
-    /^\\/api\\/orders\\/[^/]+\\/items$/.test(normalizedPath) ||
+    /^\/api\/orders\/[^/]+\/items$/.test(normalizedPath) ||
     normalizedPath === '/api/held-orders' ||
     normalizedPath === '/api/channel-orders'
   );
