@@ -291,14 +291,8 @@ async function main() {
     }) as unknown as typeof fetch;
 
     detect({ platform: 'linux' });
-    assert.equal(await sendEvent('app_launch'), true, 'telemetry delivery succeeds');
-    assert.deepEqual(
-      { run_mode: body?.run_mode, install_source: body?.install_source },
-      { run_mode: 'packaged', install_source: hostLinuxPackage() },
-      'sendEvent reports the detected run mode and install source alongside existing fields',
-    );
-    assert.equal(body?.app, 'flocafe', 'existing telemetry fields are preserved');
-    assert.equal(body?.event_type, 'app_launch', 'existing event type is preserved');
+    assert.equal(await sendEvent('app_launch'), false, 'packaged telemetry is blocked');
+    assert.equal(body, null, 'packaged builds never call the legacy telemetry collector');
 
     detect({ app: { isPackaged: false }, platform: 'darwin' });
     body = null;
