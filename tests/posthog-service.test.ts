@@ -143,10 +143,7 @@ async function main() {
       'legacy Flo collector receives no requests when its test override is unset',
     );
 
-    assert.ok(
-      events.length > 0,
-      'the test-only PostHog override captures mocked feature events',
-    );
+    assert.ok(events.length > 0, 'the test-only PostHog override captures mocked feature events');
     assert.ok(
       events.some((e) => e.event === 'feature_used'),
       'PostHog should receive mirrored feature_used event',
@@ -234,7 +231,11 @@ async function main() {
     telemetry.start();
     await sendEvent('feature_used', { feature: 'split_checks' });
     await telemetry.stop();
-    assert.equal(allCapturedEvents().length, 0, 'no PostHog events when the test-only override is unset');
+    assert.equal(
+      allCapturedEvents().length,
+      0,
+      'no PostHog events when the test-only override is unset',
+    );
     assert.equal(
       collectorRequests.length,
       0,
