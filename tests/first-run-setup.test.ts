@@ -8,10 +8,8 @@ process.env.FLOCAFE_TEST_VERBOSE = '1';
 
 const Module = require('module');
 const originalLoad = Module._load;
-// `let` (not `const`) — the cloud-services setup scenario below re-points
-// this at a second fresh temp dir so it can exercise a brand-new first-run
-// database, independent of the owner already created in the primary scenario.
-let testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-first-run-'));
+// A single isolated database exercises both default seeding and setup behavior.
+let testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wavecafee-first-run-'));
 
 const mockApp = {
   isPackaged: true,
@@ -114,20 +112,17 @@ async function main() {
   assert.equal(count('products'), 0, 'fresh install starts with no sample products');
   assert.equal(count('tables'), 0, 'fresh install starts with no sample tables');
   assert.equal(count('printers'), 0, 'fresh install starts with no default printer');
+  assert.equal(setting('cloud_server_url'), '', 'legacy FloAdmin URL is not seeded');
+  assert.equal(setting('cloud_sync_enabled'), '0', 'legacy cloud sync is disabled by default');
+  assert.equal(setting('cloud_reports_enabled'), '0', 'legacy remote reporting is disabled');
+  assert.equal(setting('cloud_command_polling_enabled'), '0', 'legacy remote commands are disabled');
   assert.equal(
-    setting('cloud_server_url'),
-    'https://blue.flopos.com/',
-    'cloud server URL is seeded',
+    setting('cloud_services_disabled_by_user'),
+    'true',
+    'legacy cloud services are permanently stopped for WaveCafee',
   );
-  assert.match(
-    setting('cloud_pos_hash') || '',
-    /^pos_[a-f0-9]{40}$/,
-    'fresh install has a POS hash',
-  );
-  assert.ok(
-    (setting('cloud_device_secret') || '').length >= 32,
-    'fresh install has a local cloud secret',
-  );
+  assert.equal(setting('cloud_pos_hash') || '', '', 'fresh install has no FloAdmin POS identity');
+  assert.equal(setting('cloud_device_secret') || '', '', 'fresh install has no FloAdmin device secret');
   assert.equal(count('cloud_sync_outbox'), 0, 'fresh install starts with an empty cloud outbox');
   assert.equal(count('country_packs'), 1, 'fresh install registers only the generic tax pack');
   assert.deepEqual(
@@ -367,6 +362,9 @@ async function main() {
         currency: 'cad',
         timezone: 'America/Vancouver',
         instagram_handle: 'first.cafe_1',
+        // A stale client must not be able to re-enable the retired FloAdmin service.
+        cloud_sync_enabled: true,
+        cloud_server_url: 'https://blue.flopos.com/',
         // Deliberately sent as false: first-run setup no longer asks about
         // telemetry, it discloses it. The route must ignore this field
         // entirely rather than let a stale client switch telemetry off.
@@ -430,8 +428,8 @@ async function main() {
     );
     assert.equal(
       profileRefreshes,
-      1,
-      'setup immediately refreshes the completed store profile in FloAdmin',
+      0,
+      'WaveCafee setup never registers or refreshes a profile with FloAdmin',
     );
     assert.equal(count('categories'), 2, 'express setup seeds minimal categories');
     assert.equal(count('products'), 4, 'express setup seeds minimal products');
@@ -481,115 +479,16 @@ async function main() {
     assert.equal(count('users'), 1, 'disabled setup still cannot create a third owner');
     console.log('   ✓ disabled setup returns 403 before timezone validation');
 
-    // Cloud v2 coordination is automatic for new installs.
-    // '1', not 'true' — cloud-sync.ts reads this key with a strict '1' check
-    // everywhere, matching FloAdmin's own `stores` table.
-    assert.equal(
-      setting('cloud_sync_enabled'),
-      '1',
-      'cloud coordination is enabled automatically on v2 setup',
-    );
-    assert.equal(
-      setting('cloud_server_url'),
-      'https://blue.flopos.com',
-      'cloud server URL keeps the default',
-    );
-    console.log('   ✓ setup endpoint enables cloud coordination automatically');
+    assert.equal(setting('cloud_sync_enabled'), '0', 'setup cannot enable legacy cloud sync');
+    assert.equal(setting('cloud_server_url'), '', 'setup ignores legacy cloud server URLs');
+    assert.equal(setting('cloud_api_key') || '', '', 'setup does not persist FloAdmin API credentials');
+    assert.equal(setting('cloud_services_disabled_by_user'), 'true');
+    console.log('   ✓ setup keeps legacy FloAdmin services disabled');
   } finally {
     cloudSync.refreshRegistrationProfile = originalRefreshRegistrationProfile;
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  // ── Cloud services opt-in during first-run setup (#128) ──────────────────
-  // Exercises a second, independent fresh install so we can complete
-  // /setup/initialize with cloud_sync_enabled: true — the DB above already
-  // has its one allowed owner.
-  console.log('\n   Cloud services opt-in during setup');
-  closeDatabase();
-  fs.rmSync(testDir, { recursive: true, force: true });
-  testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-first-run-cloud-'));
-  initDatabase();
-
-  const cloudApi = express();
-  cloudApi.use(express.json());
-  cloudApi.use('/api/auth', authRoutes);
-  let cloudServer: http.Server;
-  try {
-    cloudServer = await listen(cloudApi);
-  } catch (error: any) {
-    if (error?.code === 'EPERM' || error?.code === 'EACCES') {
-      console.log(
-        '   ⚠ Skipping cloud opt-in assertions: local port binding is blocked in this environment.',
-      );
-      return;
-    }
-    throw error;
-  }
-  const cloudAddress = cloudServer.address() as { port: number };
-  const cloudBaseUrl = `http://127.0.0.1:${cloudAddress.port}/api/auth`;
-
-  try {
-    const badUrl = await request(cloudBaseUrl, '/setup/initialize', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: 'Cloud Owner',
-        email: 'cloud-owner@example.com',
-        password: 'TestPass123',
-        business_type: 'restaurant',
-        setup_profile: 'empty',
-        service_model: 'qsr',
-        terms_accepted: true,
-        country: 'US',
-        owner_approval_pin: '5678',
-        owner_approval_pin_confirmation: '5678',
-        cloud_sync_enabled: true,
-        cloud_server_url: 'not-a-valid-url',
-      }),
-    });
-    assert.equal(
-      badUrl.status,
-      400,
-      'an invalid cloud server URL is rejected when cloud sync is enabled',
-    );
-    assert.equal(count('users'), 0, 'no owner is created when the cloud server URL is invalid');
-    console.log('   ✓ setup rejects an invalid cloud server URL when cloud sync is enabled');
-
-    const enabled = await request(cloudBaseUrl, '/setup/initialize', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: 'Cloud Owner',
-        email: 'cloud-owner@example.com',
-        password: 'TestPass123',
-        business_type: 'restaurant',
-        setup_profile: 'empty',
-        service_model: 'qsr',
-        terms_accepted: true,
-        country: 'US',
-        owner_approval_pin: '5678',
-        owner_approval_pin_confirmation: '5678',
-        cloud_sync_enabled: true,
-        cloud_server_url: 'https://cloud.example.test/relay',
-      }),
-    });
-    assert.equal(
-      enabled.status,
-      200,
-      `setup succeeds with a valid custom cloud server URL (got ${enabled.status}, ${JSON.stringify(enabled.data)})`,
-    );
-    assert.equal(
-      setting('cloud_sync_enabled'),
-      '1',
-      'cloud sync is enabled when requested at setup',
-    );
-    assert.equal(
-      setting('cloud_server_url'),
-      'https://cloud.example.test/relay',
-      'the custom cloud server URL is persisted, normalized',
-    );
-    console.log('   ✓ setup persists an explicit cloud_sync_enabled + custom cloud_server_url');
-  } finally {
-    await new Promise<void>((resolve) => cloudServer.close(() => resolve()));
-  }
 }
 
 main()
