@@ -123,6 +123,51 @@ async function main() {
   );
   assert.equal(setting('cloud_pos_hash') || '', '', 'fresh install has no FloAdmin POS identity');
   assert.equal(setting('cloud_device_secret') || '', '', 'fresh install has no FloAdmin device secret');
+
+  // Simulate an existing v141 database that still carries a live FloAdmin
+  // registration. Migration v142 must revoke that configuration on upgrade.
+  const seedLegacyCloud = getDatabase().prepare(`
+    INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+  `);
+  for (const [key, value] of Object.entries({
+    cloud_server_url: 'https://blue.flopos.com/',
+    cloud_api_key: 'legacy-api-key',
+    cloud_store_id: 'legacy-store',
+    cloud_pos_id: 'legacy-pos',
+    cloud_pos_hash: 'pos_legacy',
+    cloud_device_secret: 'legacy-device-secret',
+    cloud_sync_enabled: '1',
+    cloud_reports_enabled: '1',
+    cloud_command_polling_enabled: '1',
+    cloud_services_disabled_by_user: 'false',
+  })) {
+    seedLegacyCloud.run(key, value, new Date().toISOString());
+  }
+  const disableLegacyCloud = MIGRATIONS.find(
+    (migration: { version: number }) => migration.version === 142,
+  );
+  assert.ok(disableLegacyCloud, 'migration v142 disables legacy FloAdmin cloud');
+  disableLegacyCloud.up();
+  for (const key of [
+    'cloud_server_url',
+    'cloud_api_key',
+    'cloud_store_id',
+    'cloud_pos_id',
+    'cloud_pos_hash',
+    'cloud_device_secret',
+  ]) {
+    assert.equal(setting(key), ``, `migration v142 clears legacy ${key}`);
+  }
+  assert.equal(setting('cloud_sync_enabled'), '0', 'migration v142 disables legacy cloud sync');
+  assert.equal(setting('cloud_reports_enabled'), '0', 'migration v142 disables remote reports');
+  assert.equal(setting('cloud_command_polling_enabled'), '0', 'migration v142 disables remote commands');
+  assert.equal(
+    setting('cloud_services_disabled_by_user'),
+    'true',
+    'migration v142 keeps legacy cloud services stopped',
+  );
+  console.log('   ✓ migration v142 disables and clears prior FloAdmin cloud configuration');
   assert.equal(count('cloud_sync_outbox'), 0, 'fresh install starts with an empty cloud outbox');
   assert.equal(count('country_packs'), 1, 'fresh install registers only the generic tax pack');
   assert.deepEqual(
