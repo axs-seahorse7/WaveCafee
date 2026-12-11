@@ -1346,6 +1346,8 @@ async function run() {
       renderAuthGuard();
       await flushMicrotasks();
       renderAuthGuard();
+      await flushMicrotasks();
+      renderAuthGuard();
 
       assert.equal(
         setupStatusCalls,
