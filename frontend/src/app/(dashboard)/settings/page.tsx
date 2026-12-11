@@ -7110,7 +7110,8 @@ export default function SettingsPage() {
                     </p>
                     <p>
                       Café orders, bills, payments, inventory and sales reports remain on this
-                      computer. Legacy remote reporting and remote commands are disabled.
+                      computer. Only subscription verification and application updates use
+                      WaveCafee services.
                     </p>
                   </div>
                 </div>
