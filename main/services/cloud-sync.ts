@@ -966,6 +966,8 @@ export class CloudSyncService {
       cloud_email_verified: 'false',
       cloud_email_verification_sent_at: '',
       cloud_verification_welcome_requested: '0',
+      posthog_project_token: '',
+      posthog_host: '',
       telemetry_enabled: 'false',
       anonymous_data_consent: 'false',
       product_analytics_level: 'off',
