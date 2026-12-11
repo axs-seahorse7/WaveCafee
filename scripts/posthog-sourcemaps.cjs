@@ -4,11 +4,9 @@
  * POSTHOG_CLI_* credentials it does nothing; an upload failure only warns.
  */
 
-const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const CLI = '@posthog/cli@0.19.0';
 const RELEASE_NAME = 'flocafe';
 const DEFAULT_HOST = 'https://eu.posthog.com';
 const ROOT = path.resolve(__dirname, '..');
@@ -71,51 +69,14 @@ function shellArgs(args, platform = process.platform) {
   return args.map((arg) => (/[\s"&|<>^()]/.test(arg) ? `"${arg.replace(/"/g, '""')}"` : arg));
 }
 
-function cli(args, env) {
-  const result = spawnSync('npx', shellArgs(['--yes', CLI, ...args]), {
-    cwd: ROOT,
-    env,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
-  return result.status === 0;
-}
 
 function main() {
-  if (!sourceMapsConfigured()) {
-    console.log(
-      '[posthog-sourcemaps] POSTHOG_CLI_API_KEY or POSTHOG_CLI_PROJECT_ID is not set; skipping source map upload.',
-    );
-    return;
-  }
-  const env = cliEnv();
-  const version = require(path.join(ROOT, 'package.json')).version;
-  // The default `event` mode leaves every symbol set unbound; `symbol-set` binds the release.
-  const release = [
-    '--release-name',
-    RELEASE_NAME,
-    '--release-version',
-    version,
-    '--release-mode',
-    'symbol-set',
-  ];
-  for (const relative of DIRECTORIES) {
-    const directory = path.join(ROOT, relative);
-    if (!fs.existsSync(directory)) {
-      warn(`${relative} does not exist; build it before uploading source maps.`);
-      continue;
-    }
-    const uploaded =
-      cli(['sourcemap', 'inject', '--directory', directory, ...release], env) &&
-      cli(['sourcemap', 'upload', '--directory', directory, ...release, '--delete-after'], env);
-    // `frontend/out` is packaged, so a map left behind ships the source. Delete it either way.
-    removeMaps(directory);
-    if (!uploaded) {
-      warn(
-        `PostHog source map upload failed for ${relative} (release ${RELEASE_NAME} ${version}); the maps were deleted so they do not ship.`,
-      );
-    }
-  }
+  // WaveCafee does not publish source maps to the legacy Flo/PostHog project.
+  // Keep the historical cleanup step so maps are not accidentally packaged.
+  for (const relative of DIRECTORIES) removeMaps(path.join(ROOT, relative));
+  console.log(
+    '[posthog-sourcemaps] PostHog upload is disabled for WaveCafee; generated source maps were removed locally.',
+  );
 }
 
 if (require.main === module) main();
