@@ -21,12 +21,12 @@ const path = require('path');
 const crypto = require('crypto');
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-diagnostics-bounds-'));
 const originalFetch = globalThis.fetch;
-const priorTelemetryDev = process.env.FLO_TELEMETRY_DEV;
+const priorTelemetryDev = process.env.WAVECAFEE_TEST_TELEMETRY;
 const priorOffline = process.env.FLO_MATRIX_OFFLINE;
 
 function restoreEnv(): void {
-  if (priorTelemetryDev === undefined) delete process.env.FLO_TELEMETRY_DEV;
-  else process.env.FLO_TELEMETRY_DEV = priorTelemetryDev;
+  if (priorTelemetryDev === undefined) delete process.env.WAVECAFEE_TEST_TELEMETRY;
+  else process.env.WAVECAFEE_TEST_TELEMETRY = priorTelemetryDev;
   if (priorOffline === undefined) delete process.env.FLO_MATRIX_OFFLINE;
   else process.env.FLO_MATRIX_OFFLINE = priorOffline;
 }
@@ -106,7 +106,8 @@ const settle = async (predicate: () => boolean, timeoutMs = 5000) => {
 };
 
 async function main() {
-  process.env.FLO_TELEMETRY_DEV = '1';
+  process.env.NODE_ENV = 'test';
+  process.env.WAVECAFEE_TEST_TELEMETRY = '1';
   process.env.FLO_MATRIX_OFFLINE = '1';
   console.log('Diagnostics Bounds Tests');
   console.log('='.repeat(56));
