@@ -523,6 +523,7 @@ describe('Issue #263: Phone Normalization, Validation, and Privacy', () => {
 
     try {
       process.env.NODE_ENV = 'test';
+      delete process.env.CI;
       process.env.WAVECAFEE_TEST_TELEMETRY = '1';
       const delivered = await sendEvent('app_launch');
       assert.equal(delivered, true);
