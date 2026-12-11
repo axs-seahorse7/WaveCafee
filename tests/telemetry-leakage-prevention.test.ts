@@ -106,10 +106,7 @@ async function run() {
 
     mockPackaged = true;
     mockVersion = '3.13.0';
-    assertOrThrow(
-      isTelemetrySuppressed(),
-      'WaveCafee stable releases suppress legacy telemetry',
-    );
+    assertOrThrow(isTelemetrySuppressed(), 'WaveCafee stable releases suppress legacy telemetry');
     assertEqualOrThrow(
       postHogEnvironment(),
       null,
@@ -117,10 +114,7 @@ async function run() {
     );
 
     mockVersion = '3.14.0-beta.1';
-    assertOrThrow(
-      isTelemetrySuppressed(),
-      'WaveCafee beta releases suppress legacy telemetry',
-    );
+    assertOrThrow(isTelemetrySuppressed(), 'WaveCafee beta releases suppress legacy telemetry');
     assertEqualOrThrow(
       postHogEnvironment(),
       null,
