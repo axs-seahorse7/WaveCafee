@@ -1,5 +1,14 @@
 # Cloud integrations
 
+> **Packaged WaveCafee boundary:** official WaveCafee desktop builds do not connect to the
+> upstream FloAdmin registration, heartbeat, report-command, support-ticket, telemetry,
+> PostHog, or Flo tax-pack catalog services described below. New WaveCafee setup keeps those
+> integrations disabled. WaveCafee's signed license verification uses
+> `https://wavecafee-cloud.vercel.app/api/v1/licenses/verify`; desktop release updates are
+> checked against the `axs-seahorse7/WaveCafee` GitHub releases. Café operations data remains
+> local. These upstream Flo integrations are retained for unpackaged contributor/test builds
+> while WaveCafee-owned replacements are developed.
+
 Every network feature FloCafe has, what it talks to, what enables it, and what happens when the
 network is absent. The principle that keeps all of them optional is
 [0001: offline-first core](../decisions/0001-offline-first-core.md); this page is the current
