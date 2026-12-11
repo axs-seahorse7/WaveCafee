@@ -6,6 +6,7 @@ import type {
   ElectronAppInfo,
   ElectronDbSafeFixesResult,
   ElectronIpcError,
+  ElectronLicenseStatus,
   ElectronMasterPinStatus,
   ElectronStatus,
   HealthCheckReport,
@@ -117,6 +118,14 @@ export async function injectElectronFixture(
       port: 3002,
     };
     const masterPinStatus: ElectronMasterPinStatus = { available: false, isSet: false };
+    const licenseStatus: ElectronLicenseStatus = {
+      required: false,
+      installed: false,
+      active: true,
+      status: 'not_required',
+      lastVerifiedAt: null,
+      onlineStatus: 'not_checked',
+    };
     const safeFixes: ElectronDbSafeFixesResult = { applied: [], skipped: [], errors: [] };
     const openedMenuEntries: { key: string; x: number; y: number }[] = [];
 
@@ -144,6 +153,9 @@ export async function injectElectronFixture(
       dbApplySafeFixes: async () => safeFixes,
       dbInitialize: async () => ({ success: false, error: ipcError.error }),
       getMasterPinStatus: async () => masterPinStatus,
+      getLicenseStatus: async () => licenseStatus,
+      activateLicense: async () => licenseStatus,
+      refreshLicense: async () => licenseStatus,
       getSettings: async () => ({}),
       setSetting: async () => result,
       // gh-513: effective-theme push verb; tracked by the harness to verify
