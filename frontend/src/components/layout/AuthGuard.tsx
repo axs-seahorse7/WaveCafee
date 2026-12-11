@@ -113,7 +113,9 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   // see normalizePathname's doc comment for why this matters.
   const pathname = normalizePathname(usePathname());
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null); // null = still checking
-  const [licenseAccess, setLicenseAccess] = useState<'checking' | 'allowed' | 'required'>('checking');
+  const [licenseAccess, setLicenseAccess] = useState<'checking' | 'allowed' | 'required'>(
+    'checking',
+  );
 
   const isPublicPath = PUBLIC_PATHS.some((p) => pathname === p || pathname?.startsWith(p + '/'));
   const isSetupPath = pathname === '/setup' || pathname?.startsWith('/setup/');
