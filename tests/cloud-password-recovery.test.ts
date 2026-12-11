@@ -1,3 +1,4 @@
+process.env.NODE_ENV = 'test';
 /**
  * Cloud email password recovery (FloAdmin-approved reset, password set locally)
  *
