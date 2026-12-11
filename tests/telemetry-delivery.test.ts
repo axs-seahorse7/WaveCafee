@@ -25,6 +25,7 @@ const { telemetry, sendEvent, TELEMETRY_URL } = require('../main/services/teleme
 
 async function main() {
   process.env.NODE_ENV = 'test';
+  delete process.env.CI;
   process.env.WAVECAFEE_TEST_TELEMETRY = '1';
   initDatabase();
   const db = getDatabase();
