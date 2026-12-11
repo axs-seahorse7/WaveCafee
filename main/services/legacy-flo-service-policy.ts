@@ -5,7 +5,8 @@
  * contributor builds and Electron-as-Node test runners.
  */
 function isPackagedElectronMainProcess(): boolean {
-  if (!process.versions.electron || process.type !== 'browser') return false;
+  const processType = (process as NodeJS.Process & { type?: string }).type;
+  if (!process.versions.electron || processType !== 'browser') return false;
   try {
     return require('electron').app?.isPackaged === true;
   } catch {
