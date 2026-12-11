@@ -69,7 +69,11 @@ import { DemoModeError, isDemoMode } from './demo/runtime';
 import { isSafeSupportUrl } from '../shared/support-links';
 import { isStoreBuild } from './build-flavor';
 import { isOfflineMode } from './services/offline-mode';
-import { activateLicenseToken, getLicenseStatus, refreshLicenseFromCloud } from './services/licensing';
+import {
+  activateLicenseToken,
+  getLicenseStatus,
+  refreshLicenseFromCloud,
+} from './services/licensing';
 
 // Cap on the log content attached to a support ticket (most recent bytes only).
 const LOG_TAIL_MAX_BYTES = 200_000;
