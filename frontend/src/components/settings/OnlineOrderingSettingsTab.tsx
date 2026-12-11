@@ -12,7 +12,6 @@ import {
 } from '@shared/channel-orders';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { errorMessage } from '@/components/settings/integrations/shared';
-import { GatewayCard } from '@/components/settings/online-ordering/GatewayCard';
 import { ManualPaymentMethodsCard } from '@/components/settings/online-ordering/ManualPaymentMethodsCard';
 import { OnlinePaymentsCard } from '@/components/settings/online-ordering/OnlinePaymentsCard';
 import { OrderingPageCard } from '@/components/settings/online-ordering/OrderingPageCard';
@@ -31,7 +30,6 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
   const t = useTranslations('channelOrders');
   const tCommon = useTranslations('common');
   const [settings, setSettings] = useState<ChannelOrderSettings | null>(null);
-  const [domainRevision, setDomainRevision] = useState(0);
   const [siteRevision, setSiteRevision] = useState(0);
 
   const load = useCallback(
@@ -126,10 +124,17 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
           <Button onClick={() => void save()}>{tCommon('save')}</Button>
         </section>
       )}
-      <GatewayCard
-        isActive={isActive}
-        onDomainChange={() => setDomainRevision((count) => count + 1)}
-      />
+      <section
+        className="space-y-2 rounded-xl border border-border bg-card p-6 text-sm"
+        data-setting-section="wavecafee-ordering-gateway"
+      >
+        <h2 className="font-semibold text-foreground">Hosted online ordering</h2>
+        <p className="text-muted-foreground">
+          The upstream Flo ordering gateway is disabled in packaged WaveCafee builds.
+          WaveCafee-hosted ordering will be enabled after our own gateway service is available.
+          Local POS orders, billing and payments continue to work.
+        </p>
+      </section>
       <OnlinePaymentsCard isActive={isActive} />
       <ManualPaymentMethodsCard isActive={isActive} />
       <OrderingPageCard
@@ -138,7 +143,7 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
       />
       <TableQrCard
         isActive={isActive}
-        domainRevision={domainRevision}
+        domainRevision={0}
         siteRevision={siteRevision}
       />
     </SettingsTabShell>
