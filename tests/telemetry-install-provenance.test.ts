@@ -1,4 +1,3 @@
-process.env.NODE_ENV = 'test';
 /**
  * Run mode and install source detection (telemetry provenance).
  *
@@ -13,6 +12,7 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 
+process.env.NODE_ENV = 'test';
 const Module = require('module');
 const originalLoad = Module._load;
 
