@@ -1,3 +1,4 @@
+process.env.NODE_ENV = 'test';
 /**
  * Run mode and install source detection (telemetry provenance).
  *
