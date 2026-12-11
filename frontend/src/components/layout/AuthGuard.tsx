@@ -157,9 +157,13 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     };
 
     checkLicense();
+    const interval = window.setInterval(checkLicense, 30_000);
+    window.addEventListener('focus', checkLicense);
     window.addEventListener('flo:license-updated', checkLicense);
     return () => {
       active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', checkLicense);
       window.removeEventListener('flo:license-updated', checkLicense);
     };
   }, [isStandalonePath]);
