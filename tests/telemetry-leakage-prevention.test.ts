@@ -4,10 +4,8 @@
  * Proves that:
  * 1. Automated tests, CI runs, and local dev runs cannot transmit anonymous
  *    diagnostics, telemetry pings, or PostHog events to production by default.
- * 2. Packaged official releases, beta builds, and custom builds preserve delivery
- *    support when user consent and transmission settings allow it.
- * 3. An explicit developer flag (FLO_TELEMETRY_DEV=1) permits local testing without
- *    enabling default leakage.
+ * 2. Packaged official releases, beta builds, and custom builds remain blocked.
+ * 3. The legacy collector is available only to the isolated test harness.
  *
  * Usage: node tests/run-electron-node-test.cjs tests/telemetry-leakage-prevention.test.ts
  */
@@ -115,8 +113,8 @@ async function run() {
     assertOrThrow(isTelemetrySuppressed(), 'Version "2.7.2-test" suppresses telemetry by default');
     process.env.FLO_TELEMETRY_DEV = '1';
     assertOrThrow(
-      !isTelemetrySuppressed(),
-      'Version "2.7.2-test" is permitted when FLO_TELEMETRY_DEV=1',
+      isTelemetrySuppressed(),
+      'FLO_TELEMETRY_DEV cannot enable telemetry in a non-test runtime',
     );
 
     // 11. Conflicting environment variables: offline/e2e switches take precedence over FLO_TELEMETRY_DEV=1.
