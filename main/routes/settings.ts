@@ -1,4 +1,5 @@
 import { Router, Request, Response, RequestHandler } from 'express';
+import { app } from 'electron';
 import expressRateLimit from 'express-rate-limit';
 import { isAllowedPrivateIp } from '../middleware/security';
 import { randomUUID } from 'crypto';
@@ -1191,7 +1192,7 @@ const CLOUD_ACCOUNT_UNAVAILABLE_ERROR =
 
 // Legacy FloAdmin endpoints are available only to isolated legacy tests.
 router.use('/cloud', (_req: Request, res: Response, next) => {
-  if (process.env.NODE_ENV === 'test') return next();
+  if (process.env.NODE_ENV === 'test' && !app.isPackaged) return next();
   return res
     .status(410)
     .json({ error: 'Legacy FloAdmin cloud services are disabled in WaveCafee.' });
