@@ -148,7 +148,9 @@ WaveCafee.
 The legacy Flo PostHog integration is network-disabled in WaveCafee. Runtime configuration always
 returns a suppressed environment and no PostHog connect origin, even when old project tokens or
 analytics settings exist in a migrated database. WaveCafee does not send usage events, exception
-events, identity aliases, daily pings, or source maps to the legacy Flo project.
+events, identity aliases, daily pings, or source maps to the legacy Flo project. Release workflows
+no longer receive PostHog credentials; the former source-map step only removes local `.js.map`
+files from build output and performs no upload.
 
 ## Store-attributed diagnostics
 
