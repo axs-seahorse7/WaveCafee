@@ -36,6 +36,10 @@ export interface ElectronAPI {
     confirmationPhrase: string,
   ) => Promise<{ success: boolean; backupPath?: string; error?: string }>;
   getMasterPinStatus: () => Promise<ElectronMasterPinStatus | ElectronIpcError>;
+  // License state is read and changed only through the trusted Electron main process.
+  getLicenseStatus: () => Promise<ElectronLicenseStatus | ElectronIpcError>;
+  activateLicense: (token: string) => Promise<ElectronLicenseStatus | ElectronIpcError>;
+  refreshLicense: () => Promise<ElectronLicenseStatus | ElectronIpcError>;
 
   // Settings
   getSettings: () => Promise<Record<string, string | null> | ElectronIpcError>;
@@ -160,6 +164,22 @@ export interface ElectronDbSafeFixesResult {
   applied: string[];
   skipped: string[];
   errors: { id: string; error: string }[];
+}
+
+export interface ElectronLicenseStatus {
+  required: boolean;
+  installed: boolean;
+  active: boolean;
+  status: string;
+  cafeCode?: string;
+  cafeId?: string;
+  planName?: string;
+  startsAt?: string;
+  expiresAt?: string;
+  features?: string[];
+  lastVerifiedAt: string | null;
+  onlineStatus: 'verified' | 'not_checked' | 'unavailable';
+  error?: string;
 }
 
 export interface ElectronMasterPinStatus {
