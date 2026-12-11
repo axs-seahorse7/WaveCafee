@@ -1,16 +1,46 @@
 # Cloud integrations
 
-Every network feature FloCafe has, what it talks to, what enables it, and what happens when the
-network is absent. The principle that keeps all of them optional is
-[0001: offline-first core](../decisions/0001-offline-first-core.md); this page is the current
-inventory, not the rationale.
+This page inventories network integrations in WaveCafee, what each one talks to, and what happens
+when the network is absent. The offline-first principle is documented in
+[0001: offline-first core](../decisions/0001-offline-first-core.md).
 
-All outbound work is either an outbox flush or a best-effort background task. Nothing on this page
-sits on a path between an order and a paid bill.
+## WaveCafee production cloud boundary
 
-[Demo mode](demo-mode.md) turns every one of them off. Offline mode is forced on, the main process
-refuses connections to other hosts, and writes to the routes behind these features answer `403`
-`demo_mode`. Each section states its own behaviour.
+WaveCafee has two first-party cloud responsibilities:
+
+- **Subscription licensing:** the desktop app verifies signed license tokens with
+  `https://wavecafee-cloud.vercel.app/api/v1/licenses/verify`. Activation is online; an already
+  activated, unexpired signed license can continue to work offline using its last known remote
+  status. Offline use does not extend the signed expiry.
+- **Application updates:** desktop update metadata and releases come from the
+  `axs-seahorse7/WaveCafee` GitHub Releases repository. The release pipeline owns packaging,
+  verification and publication.
+
+Café operations remain local. Orders, bills, payments, inventory and sales reports are stored in
+the local SQLite database. WaveCafee does not use the old FloAdmin remote-reporting or remote-order
+command channel.
+
+**Legacy FloAdmin shutdown.** The old `blue.flopos.com` account registration, heartbeat, sales
+reporting, remote commands, cloud account recovery and support-ticket adapter is retired in
+WaveCafee. Fresh installs seed its switches as disabled. Database migration v142 clears any
+previous FloAdmin URL, API key, device identity and registration state, and keeps sync, reports and
+command polling disabled. Production requests to its old `/api/settings/cloud/*` management routes
+return `410 legacy_cloud_disabled`. The legacy adapter remains in the source tree only while its
+old isolated tests and internal references are being retired; it is not an enabled WaveCafee service.
+
+**Other network features are separate integrations.** Google Drive and Dropbox backups, WhatsApp,
+ordering-gateway connections, and LAN/mobile integrations have their own configuration and
+consent/enablement paths. They are not the WaveCafee licensing service and are not silently
+redirected to the licensing endpoint. Anonymous usage telemetry, PostHog analytics and diagnostics
+are also separate from FloAdmin; the current consent settings still govern those providers. This
+document does not claim that those optional integrations have been migrated to WaveCafee Cloud.
+
+All network features remain outside the transaction path between creating an order and settling a
+bill.
+
+[Demo mode](demo-mode.md) turns optional network integrations off. Offline mode is forced on, the
+main process refuses connections to other hosts, and writes to routes behind these features answer
+`403 demo_mode`. Each section states its own behaviour.
 
 ## Offline mode
 
@@ -554,44 +584,26 @@ uses and a reason the containing filesystem matters:
 
 **Demo mode.** Connecting, sending and the share link are refused.
 
-## FloAdmin cloud sync
+## Legacy FloAdmin adapter (retired in WaveCafee)
 
-Optional synchronisation with the FloAdmin back office, plus account deletion and recovery.
+This section describes the inherited FloAdmin protocol for historical context only. It is not an
+enabled WaveCafee integration. Migration v142 sets `cloud_sync_enabled`,
+`cloud_reports_enabled`, and `cloud_command_polling_enabled` to `'0'`, clears its credentials and
+device identity, and marks `cloud_services_disabled_by_user` as `'true'`. Fresh-install defaults do
+the same. Production Cloud management routes reject old adapter operations with
+`410 legacy_cloud_disabled`.
 
-**Enabled by** `cloud_sync_enabled`, which ships **on**: a fresh install writes it as `'1'`. Other
-flags in the same group are `cloud_reports_enabled` and `cloud_command_polling_enabled` (legacy
-`cloud_orders_enabled` rows on upgraded installs are ignored; marketplace integrations run through
-the [Ordering Gateway](../reference/gateway-protocol.md) instead of `/api/pos/events`).
+The adapter implementation still contains its former zero-touch registration, heartbeat, remote
+command, support-ticket, diagnostics and account-recovery code so legacy tests can exercise those
+contracts in isolation. The WaveCafee startup state does not enable it, and setup no longer asks
+merchants for a FloAdmin server URL. Do not re-enable these settings or point them at the
+WaveCafee licensing endpoint: that endpoint only verifies signed subscription licenses and is not
+a replacement for the FloAdmin API.
 
-**Upgrade behaviour.** Migration 40, `v2_cloud_defaults_and_tax_toggle`, flips a store that had
-`cloud_sync_enabled` set to `'0'` back on, but only when the setting's `updated_at` still lacks a
-`T`. Seed-written SQLite timestamps have no `T`; an ISO timestamp means a merchant deliberately
-changed it. The discriminator is that timestamp shape, and the migration deletes the obsolete
-`cloud_pending_store_id` setting in the same step.
-
-**Registration is zero-touch.** `start()` calls `maybeAutoRegister()` once at boot. The code states
-the contract directly: the v2 endpoint creates or finds the live store and returns a working API
-key immediately, so **there is no claim step, no pending state, and no human approval**. The
-`cloud_registration_status` values in use are `unregistered`, `registered`, `registration_failed`,
-`deletion_pending`, and `deleted`.
-
-**Payment outcomes stay local-authoritative.** Payment routes capture typed diagnostics only after
-the operation's outcome is known. A rollback is recorded as not applied; a notification failure
-after commit is recorded as applied. Captures are queued asynchronously, and delivery does not
-participate in the bill transaction or change its financial result.
-
-**Offline behaviour.** `reload()` starts the signed support-ticket flusher when cloud sync is
-configured. The diagnostics flusher runs when consent and transmission are enabled and either a
-signed connection or permitted anonymous telemetry is available. It uses its own timer and does not
-require an API key for the anonymous path. A failure in one flusher does not stop the others.
-
-**Deletion and recovery.** A deletion request puts the store into `deletion_pending` or `deleted`.
-`isCloudDeletionBlocking()` reports whether the current status blocks normal cloud work, and while
-it does, `start()` returns without starting and queueing refuses with `queued: false`. Deletion
-clears `cloud_sync_outbox`, `support_ticket_outbox`, and `store_diagnostics_outbox` together, so a
-store that has asked for deletion is not holding queued payload for it.
-
-**Demo mode.** Not started, and account and sync changes are refused.
+The old FloAdmin adapter's diagnostics and support flows are distinct from the optional analytics,
+telemetry and third-party backup integrations described elsewhere on this page. Their own consent
+and configuration settings continue to apply until those providers are separately migrated or
+removed.
 
 ## FloConnect
 
