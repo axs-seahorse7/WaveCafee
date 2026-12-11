@@ -984,10 +984,11 @@ export default function SettingsPage() {
     // with an empty local state without requesting the retired account API.
     const tenantId = getActiveTenantId();
     cloudAccountRequestGeneration.current += 1;
-    setCloudAccount(null);
+    const retiredCloudAccount = { cloud_account_available: false, email: null };
+    setCloudAccount(retiredCloudAccount);
     setCloudAccountLoadFailed(false);
     if (tenantId !== null && isOwnerForTenant(tenantId)) {
-      syncCloudAttentionAccount(tenantId, null, false);
+      syncCloudAttentionAccount(tenantId, retiredCloudAccount, false);
     }
     return true;
   };
