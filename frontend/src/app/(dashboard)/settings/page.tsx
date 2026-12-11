@@ -6821,68 +6821,17 @@ export default function SettingsPage() {
           <TabsContent value="mobile-access">
             {canManageMobileAccess ? (
               <SettingsTabShell title={t('tabMobileAccess')}>
-                {/* RevFlo — app download */}
                 <div
-                  data-setting-section="revflo-mobile"
-                  className="bg-card rounded-xl border border-border p-6 space-y-5"
+                  className="rounded-xl border border-border bg-card p-6 space-y-2 text-sm"
+                  data-setting-section="wavecafee-mobile-services"
                 >
-                  <div className="flex items-center gap-2">
-                    <Smartphone size={20} className="text-muted-foreground" />
-                    <div>
-                      <h2 className="font-semibold text-foreground">
-                        {revflo?.name || t('revflo')}
-                      </h2>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {revflo?.tagline || t('revfloHint')}
-                      </p>
-                    </div>
-                  </div>
-
-                  {revflo?.available && (
-                    <div className="flex flex-col sm:flex-row gap-5 items-start border border-border rounded-xl p-5">
-                      <div className="shrink-0">
-                        {revflo.qr_data_url ? (
-                          <img
-                            src={revflo.qr_data_url}
-                            alt={t('appQrAlt', { name: revflo.name })}
-                            className="w-28 h-28 rounded-lg border border-border"
-                          />
-                        ) : (
-                          <div className="w-28 h-28 rounded-lg border border-border flex items-center justify-center text-muted-foreground">
-                            <QrCode size={32} />
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex gap-3 text-sm">
-                        {revflo.ios_url && (
-                          <a
-                            href={revflo.ios_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-brand hover:underline"
-                          >
-                            {t('downloadForIos')}
-                          </a>
-                        )}
-                        {revflo.android_url && (
-                          <a
-                            href={revflo.android_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-brand hover:underline"
-                          >
-                            {t('downloadForAndroid')}
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  )}
+                  <h2 className="font-semibold text-foreground">WaveCafee mobile services</h2>
+                  <p className="text-muted-foreground">
+                    The legacy FloConnect and RevFlo services are not available in packaged
+                    WaveCafee builds. A WaveCafee-owned mobile companion and relay will be
+                    introduced separately. The local POS does not depend on them.
+                  </p>
                 </div>
-
-                <ConnectCard
-                  canChangeSettings={canManageCloud && currentTenant?.role === 'owner'}
-                  canPair={canManageMobileAccess}
-                />
               </SettingsTabShell>
             ) : (
               <div className="flex flex-col items-center justify-center py-24 text-center">
