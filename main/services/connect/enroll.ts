@@ -10,6 +10,7 @@ import {
 import { getSettingValue, withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { getOfflineModeAbortSignal, isOfflineMode } from '../offline-mode';
+import { isLegacyFloServiceAllowed } from '../legacy-flo-service-policy';
 import {
   deleteCredential,
   deleteKeys,
@@ -120,6 +121,9 @@ async function request(origin: string, name: string): Promise<EnrollReply> {
  * request. A failure is remembered with a retry time so the connector does not hammer the server.
  */
 export function enrollNow(): Promise<void> {
+  if (!isLegacyFloServiceAllowed()) {
+    return Promise.reject(new EnrollError('not_enabled', 'FloConnect is not available in packaged WaveCafee builds'));
+  }
   if (inflight) return inflight;
   const run = (async () => {
     try {
