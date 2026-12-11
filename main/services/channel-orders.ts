@@ -516,6 +516,14 @@ export async function receiveChannelOrder(
     return { order: model(existing), duplicate: true };
   }
 
+  if (!isLicenseActiveForNewOrders()) {
+    throw new ChannelOrderError(
+      402,
+      'license_inactive',
+      'A valid WaveCafee subscription is required to receive new orders',
+    );
+  }
+
   options.checkNewOrder?.(submission);
   validateOrderItems(submission.items);
 
