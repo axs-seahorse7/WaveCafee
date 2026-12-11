@@ -109,7 +109,7 @@ async function main() {
   }) as typeof fetch;
 
   try {
-    // Verify WAVECAFEE_TEST_POSTHOG=1 forwards usage events and checks without collector traffic.
+    // Verify the test-only PostHog override forwards mocked usage events.
     console.log('Testing PostHog dev opt-in behavior...');
 
     process.env.NODE_ENV = 'test';
@@ -140,12 +140,12 @@ async function main() {
     assert.equal(
       collectorRequests.length,
       0,
-      'FloAdmin collector must receive 0 requests when WAVECAFEE_TEST_TELEMETRY is unset in dev',
+      'legacy Flo collector receives no requests when its test override is unset',
     );
 
     assert.ok(
       events.length > 0,
-      'PostHog received 0 events because telemetry was suppressed in unpackaged dev with WAVECAFEE_TEST_POSTHOG=1',
+      'the test-only PostHog override captures mocked feature events',
     );
     assert.ok(
       events.some((e) => e.event === 'feature_used'),
@@ -234,11 +234,11 @@ async function main() {
     telemetry.start();
     await sendEvent('feature_used', { feature: 'split_checks' });
     await telemetry.stop();
-    assert.equal(allCapturedEvents().length, 0, 'No PostHog events when WAVECAFEE_TEST_POSTHOG is unset');
+    assert.equal(allCapturedEvents().length, 0, 'no PostHog events when the test-only override is unset');
     assert.equal(
       collectorRequests.length,
       0,
-      'No collector requests when WAVECAFEE_TEST_POSTHOG is unset',
+      'no collector requests when the test-only override is unset',
     );
 
     console.log('✅ PostHog dev opt-in and suppression checks passed');
