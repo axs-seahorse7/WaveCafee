@@ -68,7 +68,8 @@ function main() {
     'editing signed payload bytes invalidates the license',
   );
 
-  const alteredSignature = `${payloadBase64}.${signature.slice(0, 10)}${signature[10] === 'A' ? 'B' : 'A'}${signature.slice(11)}`;
+  const changedSignature = `${signature.slice(0, 10)}${signature[10] === 'A' ? 'B' : 'A'}${signature.slice(11)}`;
+  const alteredSignature = `${payloadBase64}.${changedSignature}`;
   assert.throws(
     () => verifyLicenseToken(alteredSignature, [publicKey]),
     /signature is invalid/,
@@ -92,7 +93,10 @@ function main() {
   assert.equal(isLicenseProtectedOrderWrite('POST', '/api/channel-orders/123/accept'), true);
   assert.equal(isLicenseProtectedOrderWrite('POST', '/api/integrations/v1/orders'), true);
   assert.equal(isLicenseProtectedOrderWrite('POST', '/api/integrations/v1/channel-orders'), true);
-  assert.equal(isLicenseProtectedOrderWrite('POST', '/api/channel-orders/123/payment/confirm'), false);
+  assert.equal(
+    isLicenseProtectedOrderWrite('POST', '/api/channel-orders/123/payment/confirm'),
+    false,
+  );
   assert.equal(isLicenseProtectedOrderWrite('GET', '/api/orders'), false);
   assert.equal(isLicenseProtectedOrderWrite('POST', '/api/bills/123/payment'), false);
   assert.equal(isLicenseProtectedOrderWrite('PATCH', '/api/orders/123'), false);
@@ -103,7 +107,10 @@ function main() {
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'license_state'")
     .get();
   assert.ok(licenseTable, 'migration v141 creates the SQLite license_state table');
-  const columns = getDatabase().prepare('PRAGMA table_info(license_state)').all().map((row) => row.name);
+  const columns = getDatabase()
+    .prepare('PRAGMA table_info(license_state)')
+    .all()
+    .map((row) => row.name);
   assert.deepEqual(
     columns,
     ['id', 'token', 'license_id', 'remote_status', 'last_verified_at', 'updated_at'],
