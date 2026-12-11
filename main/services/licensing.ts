@@ -282,7 +282,8 @@ export async function refreshLicenseFromCloud(): Promise<LicenseStatus> {
     if (
       data.success !== true ||
       typeof data.status !== 'string' ||
-      (!response.ok && data.status !== 'not_found')
+      (!response.ok && data.status !== 'not_found') ||
+      (data.status === 'active' && (data.valid !== true || typeof data.license?.token !== 'string'))
     ) {
       throw new Error('Cloud license verification returned an unexpected response');
     }
