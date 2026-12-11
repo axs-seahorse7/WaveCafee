@@ -16,7 +16,7 @@ The License screen at `/license` calls the Electron preload bridge. Activation r
 
 ## Cloud verification and offline behaviour
 
-After the database opens, the main process checks the stored license against `POST /api/v1/licenses/verify`. It repeats that check every six hours. The check sends only the random license ID. An active response can supply the latest signed token; revoked, expired, suspended, and unknown licenses update the locally stored Cloud status.
+After the database opens, the main process checks the stored license against `POST /api/v1/licenses/verify`. It repeats that check every six hours. The check sends only the random license ID. An active response can supply the latest signed token; revoked, expired, suspended, and unknown licenses update the locally stored Cloud status. Software update metadata and installer assets are delivered separately by electron-updater from the `axs-seahorse7/WaveCafee` GitHub releases; the licensing API is not used as an update CDN.
 
 When Cloud is unreachable, the consumer relies on the signed token and the most recently stored Cloud status. A token that is locally valid remains usable until its signed expiry. Offline operation does not extend that expiry. A revocation or suspension already received from Cloud remains enforced while offline, but a new remote revocation cannot be learned until connectivity returns.
 
