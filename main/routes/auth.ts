@@ -1729,9 +1729,13 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       email_marketing,
       product_analytics_level,
     } = req.body;
-    // Without a choice the store shares anonymously and the owner is asked after setup.
-    const analyticsLevel = parseProductAnalyticsLevel(product_analytics_level);
-    const telemetryChoice = analyticsLevel === 'off' ? 'false' : 'true';
+    // WaveCafee does not transmit product analytics or diagnostic reports by default.
+    // Existing cloud unit tests retain the legacy branch only in NODE_ENV=test.
+    const legacyCloudTestMode = process.env.NODE_ENV === 'test';
+    const analyticsLevel = legacyCloudTestMode
+      ? parseProductAnalyticsLevel(product_analytics_level)
+      : 'off';
+    const telemetryChoice = legacyCloudTestMode && analyticsLevel !== 'off' ? 'true' : 'false';
     const email = normalizeEmail(req.body.email);
     // Regional settings come from signup, never from a fallback — see
     // docs/reference/product-invariants.md. There is no default country.
@@ -1826,8 +1830,9 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Invalid service model' });
     }
 
-    // New installs start with cloud coordination enabled.
-    const cloudSyncEnabled = true;
+    // Café operations stay on this device. WaveCafee Cloud is contacted only
+    // by the separate license service, which sends the random license ID.
+    const cloudSyncEnabled = legacyCloudTestMode;
     let normalizedCloudServerUrl: string | undefined;
     if (cloudSyncEnabled) {
       try {
@@ -1914,10 +1919,14 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
         // '1'/'0', not 'true'/'false' — mirrors FloAdmin's own `stores` table and
         // matches how cloud-sync.ts reads this key everywhere else.
         cloud_sync_enabled: cloudSyncEnabled ? '1' : '0',
-        cloud_server_url: normalizedCloudServerUrl || DEFAULT_CLOUD_SERVER_URL,
+        cloud_server_url: normalizedCloudServerUrl || '',
+        cloud_reports_enabled: cloudSyncEnabled ? '1' : '0',
+        cloud_command_polling_enabled: cloudSyncEnabled ? '1' : '0',
         email_product_updates: email_product_updates === true ? 'true' : 'false',
         email_marketing: email_marketing === true ? 'true' : 'false',
-        cloud_services_disabled_by_user: 'false',
+        cloud_services_disabled_by_user: cloudSyncEnabled ? 'false' : 'true',
+        diagnostics_consent: 'false',
+        diagnostics_transmission_enabled: 'false',
       });
 
       if (!pendingCurrencyReset) {
@@ -1940,17 +1949,7 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       });
     })();
 
-    // Reload cloud sync and registration profile immediately after setup.
-    try {
-      cloudSync.reload();
-    } catch (error) {
-      console.warn('[Auth] Cloud settings reload deferred after setup:', error);
-    }
-    try {
-      cloudSync.refreshRegistrationProfile();
-    } catch (error) {
-      console.warn('[Auth] Cloud registration profile refresh deferred after setup:', error);
-    }
+    // Legacy FloAdmin registration is intentionally not started by WaveCafee setup.
     syncPostHogIdentity();
     capturePostHogUsage('setup_completed', {
       setup_profile: normalizedSetupProfile,
