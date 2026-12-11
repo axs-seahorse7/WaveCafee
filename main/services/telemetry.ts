@@ -14,6 +14,7 @@ import {
   upsertTelemetryLastPing,
 } from '../db';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
+import { getBuildIdentity } from './build-identity';
 import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
 import { getOfflineModeAbortSignal, isOfflineMode, onOfflineModeEnabled } from './offline-mode';
 import { postHogNetworkSuppressed } from './posthog-config';
