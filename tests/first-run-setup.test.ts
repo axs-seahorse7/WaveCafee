@@ -141,6 +141,8 @@ async function main() {
     cloud_reports_enabled: '1',
     cloud_command_polling_enabled: '1',
     cloud_services_disabled_by_user: 'false',
+    email_product_updates: 'true',
+    email_marketing: 'true',
   })) {
     seedLegacyCloud.run(key, value, new Date().toISOString());
   }
@@ -167,6 +169,8 @@ async function main() {
     'true',
     'migration v142 keeps legacy cloud services stopped',
   );
+  assert.equal(setting('email_product_updates'), 'false', 'migration v142 clears old update email opt-in');
+  assert.equal(setting('email_marketing'), 'false', 'migration v142 clears old marketing email opt-in');
   console.log('   ✓ migration v142 disables and clears prior FloAdmin cloud configuration');
   assert.equal(count('cloud_sync_outbox'), 0, 'fresh install starts with an empty cloud outbox');
   assert.equal(count('country_packs'), 1, 'fresh install registers only the generic tax pack');
