@@ -5,6 +5,7 @@ import { billRoutes } from '../../routes/bills';
 import { recordAudit } from '../audit-log';
 import { runAsChannel } from '../change-context';
 import { acceptChannelOrder, readChannelSettings } from '../channel-orders';
+import { isLicenseActiveForNewOrders } from '../licensing';
 import { quoteChannelOrder } from '../gateway/quote';
 import { readGatewaySettings } from '../gateway/settings';
 import { accountableUserId } from '../integrations/keys';
@@ -475,6 +476,17 @@ async function settleLatePayment(channelOrderId: string, orderId: number): Promi
 /** Accepts a paid inbox order when the owner chose to, or the acceptance mode would accept it. */
 async function autoAcceptPaidOrder(attempt: AttemptRow): Promise<void> {
   const order = channel(attempt.channel_order_id);
+  if (!isLicenseActiveForNewOrders()) {
+    getDatabase()
+      .prepare(
+        "UPDATE channel_orders SET last_error = ? WHERE id = ? AND status = 'pending_review'",
+      )
+      .run(
+        'WaveCafee subscription is inactive; activate the license before accepting new orders',
+        order.id,
+      );
+    return;
+  }
   if (order.status !== 'pending_review' || order.payment_state !== 'paid') return;
   const channelSettings = readChannelSettings();
   const automatic =

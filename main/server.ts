@@ -42,6 +42,11 @@ import { observeApprovalRefusal } from './services/approval-audit';
 import { isDemoMode } from './demo/runtime';
 import { isStoreBuild } from './build-flavor';
 import { isOfflineMode } from './services/offline-mode';
+import {
+  getLicenseStatus,
+  isLicenseActiveForNewOrders,
+  isLicenseProtectedOrderWrite,
+} from './services/licensing';
 export { getServerPort, getLocalIP, getAllLocalIPs } from './server-state';
 
 let server: http.Server | null = null;
@@ -280,6 +285,18 @@ export function startServer(): Promise<void> {
 
     // ── Auth middleware (skips /api/health and /api/auth) ─────────────
     app.use(requireAuth);
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (!isLicenseProtectedOrderWrite(req.method, req.path) || isLicenseActiveForNewOrders()) {
+        next();
+        return;
+      }
+      const license = getLicenseStatus();
+      res.status(402).json({
+        error: 'A valid WaveCafee subscription is required to create new orders',
+        code: 'license_inactive',
+        status: license.status,
+      });
+    });
     app.use(changeContextMiddleware('pos'));
 
     // ── API health check ───────────────────────────────────────────────

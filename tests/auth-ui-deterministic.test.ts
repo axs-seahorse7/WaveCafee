@@ -669,6 +669,8 @@ async function run() {
         return 1;
       },
       cancelAnimationFrame: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
     };
 
     const axiosPkg = frontendRequire('axios');
@@ -1259,6 +1261,9 @@ async function run() {
 
       renderAuthGuard();
       await flushMicrotasks();
+      // License state resolves asynchronously; render again before setup/auth effects.
+      renderAuthGuard();
+      await flushMicrotasks();
 
       assert.equal(setupStatusCalls, 1, 'AuthGuard makes initial /auth/setup/status request');
       assert.equal(
@@ -1300,6 +1305,8 @@ async function run() {
 
       renderAuthGuard();
       await flushMicrotasks();
+      renderAuthGuard();
+      await flushMicrotasks();
 
       while (scheduledTimers.some((t) => !t.cleared)) {
         const nextTimer = scheduledTimers.find((t) => !t.cleared)!;
@@ -1336,6 +1343,8 @@ async function run() {
       setupStatusCalls = 0;
       setupStatusHandler = async () => ({ data: { needsSetup: true } });
 
+      renderAuthGuard();
+      await flushMicrotasks();
       renderAuthGuard();
       await flushMicrotasks();
       renderAuthGuard();

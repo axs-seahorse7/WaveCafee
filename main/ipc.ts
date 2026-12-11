@@ -69,6 +69,11 @@ import { DemoModeError, isDemoMode } from './demo/runtime';
 import { isSafeSupportUrl } from '../shared/support-links';
 import { isStoreBuild } from './build-flavor';
 import { isOfflineMode } from './services/offline-mode';
+import {
+  activateLicenseToken,
+  getLicenseStatus,
+  refreshLicenseFromCloud,
+} from './services/licensing';
 
 // Cap on the log content attached to a support ticket (most recent bytes only).
 const LOG_TAIL_MAX_BYTES = 200_000;
@@ -232,6 +237,16 @@ export function registerIpcHandlers(
   getCurrentEffectiveIsDark?: () => boolean,
 ): void {
   activeMainWindowGetter = getMainWindow;
+  handle('license:get-status', () => getLicenseStatus());
+  handle('license:refresh', () => refreshLicenseFromCloud());
+  handle('license:activate', async (_event, token: unknown) => {
+    if (typeof token !== 'string') return { error: 'A license token is required' };
+    try {
+      return await activateLicenseToken(token);
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : 'License activation failed' };
+    }
+  });
   ipcMain.on('window-document', (event, documentNonce: unknown) => {
     let currentFrame: Electron.WebFrameMain | null = null;
     try {

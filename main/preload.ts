@@ -29,6 +29,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   dbInitialize: (pin: string, confirmationPhrase: string) =>
     ipcRenderer.invoke('db-initialize', { pin, confirmationPhrase }),
   getMasterPinStatus: () => ipcRenderer.invoke('master-pin-status'),
+  getLicenseStatus: () => ipcRenderer.invoke('license:get-status'),
+  activateLicense: (token: string) => ipcRenderer.invoke('license:activate', token),
+  refreshLicense: () => ipcRenderer.invoke('license:refresh'),
 
   getSettings: () => ipcRenderer.invoke('get-settings'),
   setSetting: (key: string, value: string) => {

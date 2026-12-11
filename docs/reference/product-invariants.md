@@ -702,3 +702,42 @@ npm run test:multi-counter-ordering
 
 **Change policy:** Altering the prepayment lifecycle to auto-complete orders or bypass inventory
 release gates requires an explicit product architecture review.
+
+---
+
+## Subscription admission for new orders
+
+**Rule:** Packaged, non-demo desktop installs require an active signed WaveCafee license before they
+can create an order, add items to an order, create a held order, accept external integration or
+gateway order submissions, simulate a channel order, or accept an incoming channel order. An
+expired, revoked, suspended, or unknown license blocks those new-order operations. The store can
+still read its existing orders and reports and settle payments on orders that already exist. Demo
+mode and unpackaged development runs do not enforce a subscription.
+
+The signed token is checked locally with the bundled Ed25519 public key. Cloud verification sends
+only the license ID. When Cloud is unreachable, the locally verified token remains usable only
+until its signed expiry; a remote revocation or suspension already received from Cloud remains
+enforced offline. A revocation that happens while the computer is offline cannot be learned until
+the next successful Cloud check.
+
+**Reason:** A subscription controls whether a café can start new sales, not whether it can access
+its records or finish serving customers who already have open orders. The POS must continue to
+take existing payments and operate without internet while a locally verified license remains valid.
+
+**Enforced by:** `main/services/licensing.ts` (Ed25519 verification and cached Cloud status),
+migration v141 in `main/db.ts` (`license_state`), `main/server.ts` (HTTP admission),
+`main/services/channel-orders.ts` (gateway intake and acceptance),
+`main/services/online-payments/lifecycle.ts` (automatic paid-order acceptance), and
+`main/ipc.ts` (trusted activation and refresh operations).
+
+**How to verify:**
+
+```sh
+npm run test:licensing
+npm run test:migration-registry
+```
+
+**Change policy:** Expanding the gate to block existing-order settlement, reports, or historical
+reads requires an explicit product decision. Device binding or stronger local tamper resistance
+also requires an explicit security design because this client-side check does not make a
+customer-controlled computer tamper-proof.
