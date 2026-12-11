@@ -481,7 +481,10 @@ async function autoAcceptPaidOrder(attempt: AttemptRow): Promise<void> {
       .prepare(
         "UPDATE channel_orders SET last_error = ? WHERE id = ? AND status = 'pending_review'",
       )
-      .run('WaveCafee subscription is inactive; activate the license before accepting new orders', order.id);
+      .run(
+        'WaveCafee subscription is inactive; activate the license before accepting new orders',
+        order.id,
+      );
     return;
   }
   if (order.status !== 'pending_review' || order.payment_state !== 'paid') return;
