@@ -211,10 +211,6 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   // Single effect: license admission precedes setup and staff authentication.
   useEffect(() => {
     if (licenseAccess === 'checking') return;
-    if (licenseAccess === 'required' && !isLicensePath) {
-      router.replace('/license');
-      return;
-    }
     if (isLicensePath) return;
     if (loading) return; // wait for auth state to load
 
@@ -325,7 +321,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  if (licenseAccess === 'checking' || licenseAccess === 'required' || loading || needsSetup === null || needsSetup === true) {
+  if (licenseAccess === 'checking' || loading || needsSetup === null || needsSetup === true) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-muted">
         <div className="flex flex-col items-center gap-3">
@@ -342,5 +338,27 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   if (!user || !currentTenant) return null;
 
-  return <>{children}</>;
+  return (
+    <>
+      {licenseAccess === 'required' && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-900 dark:text-amber-200"
+        >
+          <span>
+            Subscription inactive. Existing data and open bills remain accessible; new orders are
+            disabled.
+          </span>
+          <button
+            type="button"
+            className="font-semibold underline underline-offset-2"
+            onClick={() => router.push('/license')}
+          >
+            Activate license
+          </button>
+        </div>
+      )}
+      {children}
+    </>
+  );
 }
