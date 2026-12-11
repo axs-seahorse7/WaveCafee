@@ -1,6 +1,7 @@
 /** PostHog project configuration. Without a token the client sends nothing. */
 
 import { getSettingValue } from '../db';
+import { isOfflineMode } from './offline-mode';
 import { readBuildPostHogSettings } from './build-identity';
 
 export const POSTHOG_PROJECT_TOKEN_SETTING = 'posthog_project_token';
@@ -38,8 +39,16 @@ export type PostHogEnvironment = 'production' | 'development';
  */
 export function postHogEnvironment(): PostHogEnvironment | null {
   if (
+    isOfflineMode() ||
+    process.env.FLO_MATRIX_OFFLINE === '1' ||
+    Boolean(process.env.E2E_TASK_LOCAL_PORTS) ||
+    process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1'
+  ) {
+    return null;
+  }
+  if (
     process.env.NODE_ENV === 'test' &&
-    process.env.WAVECAFEE_ENABLE_LEGACY_COLLECTORS_IN_TESTS === '1'
+    process.env.WAVECAFEE_TEST_LEGACY_COLLECTORS === '1'
   ) {
     return 'development';
   }
@@ -51,7 +60,7 @@ export function postHogNetworkSuppressed(): boolean {
 }
 
 /**
- * Token and host: FLO_POSTHOG_DEV_* in development, then the settings row, then
+ * Token and host: WaveCafee test-only overrides in test mode, then the settings row, then
  * build-identity.json; the host defaults to EU Cloud.
  */
 export function readPostHogConfig(): PostHogConfig | null {
@@ -59,9 +68,9 @@ export function readPostHogConfig(): PostHogConfig | null {
     const build = readBuildPostHogSettings();
     const host =
       getSettingValue(POSTHOG_HOST_SETTING)?.trim() || build.host || DEFAULT_POSTHOG_HOST;
-    const devToken = process.env.FLO_POSTHOG_DEV_TOKEN?.trim();
+    const devToken = process.env.WAVECAFEE_TEST_POSTHOG_TOKEN?.trim();
     if (devToken && postHogEnvironment() === 'development') {
-      return parsePostHogConfig(devToken, process.env.FLO_POSTHOG_DEV_HOST?.trim() || host);
+      return parsePostHogConfig(devToken, process.env.WAVECAFEE_TEST_POSTHOG_HOST?.trim() || host);
     }
     const token = getSettingValue(POSTHOG_PROJECT_TOKEN_SETTING)?.trim() || build.token || '';
     return parsePostHogConfig(token, host);
