@@ -88,7 +88,9 @@ function main() {
   assert.equal(isLicenseProtectedOrderWrite('POST', '/api/orders'), true);
   assert.equal(isLicenseProtectedOrderWrite('POST', '/api/orders/123/items'), true);
   assert.equal(isLicenseProtectedOrderWrite('POST', '/api/held-orders/'), true);
-  assert.equal(isLicenseProtectedOrderWrite('POST', '/api/channel-orders'), true);
+  assert.equal(isLicenseProtectedOrderWrite('POST', '/api/channel-orders/simulate'), true);
+  assert.equal(isLicenseProtectedOrderWrite('POST', '/api/channel-orders/123/accept'), true);
+  assert.equal(isLicenseProtectedOrderWrite('POST', '/api/channel-orders/123/payment/confirm'), false);
   assert.equal(isLicenseProtectedOrderWrite('GET', '/api/orders'), false);
   assert.equal(isLicenseProtectedOrderWrite('POST', '/api/bills/123/payment'), false);
   assert.equal(isLicenseProtectedOrderWrite('PATCH', '/api/orders/123'), false);
