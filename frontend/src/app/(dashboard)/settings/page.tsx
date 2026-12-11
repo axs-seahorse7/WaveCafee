@@ -32,7 +32,6 @@ import { POS_CATEGORY_SORTS, POS_ITEM_SORTS } from '@/lib/pos-sort';
 import { AccentThemePicker } from '@/components/layout/AccentTheme';
 import { CustomerDisplayCard } from '@/components/settings/CustomerDisplayCard';
 import { SecureNetworkCard } from '@/components/settings/SecureNetworkCard';
-import { ConnectCard } from '@/components/settings/ConnectCard';
 import type {
   KotLanguagePolicy,
   PrimaryLanguageSelection,
@@ -1513,7 +1512,6 @@ export default function SettingsPage() {
   const [moreApps, setMoreApps] = useState<MoreApp[]>([]);
   // Starts true until the About tab performs its first load.
   const [moreAppsLoading, setMoreAppsLoading] = useState(true);
-  const [revflo, setRevflo] = useState<MoreApp | null>(null);
 
   // ── Updates ─────────────────────────────────────────────────────────────────
   const {
@@ -3251,7 +3249,6 @@ export default function SettingsPage() {
         return;
       }
       if (tab === 'account') {
-        if (isOwner) await fetchCloudAccount(signal);
         return;
       }
       if (tab === 'about') {
@@ -3269,17 +3266,7 @@ export default function SettingsPage() {
         return;
       }
       if (tab === 'mobile-access') {
-        if (includeStatusOnly && canManageMobileAccess) {
-          try {
-            const revfloResponse = await get('/more-apps/revflo');
-            if (active()) setRevflo(revfloResponse.data.app || null);
-          } catch (error) {
-            if (isRequestCancelled(error)) throw error;
-          }
-        }
-        if (canManageCloud || canManageMobileAccess) {
-          await loadCloud(!includeStatusOnly && canManageCloud);
-        }
+        return;
       }
     } catch (error) {
       if (!isRequestCancelled(error) && active()) {
