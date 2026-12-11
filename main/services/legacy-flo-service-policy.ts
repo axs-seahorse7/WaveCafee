@@ -1,0 +1,15 @@
+import { app } from 'electron';
+
+/**
+ * The FloAdmin cloud, telemetry collector, and tax-pack catalog belong to the
+ * upstream FloCafe distribution. Packaged WaveCafee builds must never contact
+ * those services. Keep the legacy paths available only to unpackaged
+ * contributor builds and Electron-as-Node test runners.
+ */
+export function isLegacyFloServiceAllowed(): boolean {
+  if (process.env.NODE_ENV === 'test' || process.env.ELECTRON_RUN_AS_NODE === '1') {
+    return true;
+  }
+
+  return !app.isPackaged;
+}
