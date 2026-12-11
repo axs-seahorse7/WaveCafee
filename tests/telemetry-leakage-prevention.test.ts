@@ -94,23 +94,51 @@ async function run() {
     mockVersion = '3.13.0';
     process.env.NODE_ENV = 'production';
     delete process.env.FLO_TELEMETRY_DEV;
-    assertOrThrow(isTelemetrySuppressed(), 'WaveCafee development builds suppress legacy telemetry');
-    assertEqualOrThrow(postHogEnvironment(), null, 'WaveCafee development builds suppress legacy PostHog');
+    assertOrThrow(
+      isTelemetrySuppressed(),
+      'WaveCafee development builds suppress legacy telemetry',
+    );
+    assertEqualOrThrow(
+      postHogEnvironment(),
+      null,
+      'WaveCafee development builds suppress legacy PostHog',
+    );
 
     mockPackaged = true;
     mockVersion = '3.13.0';
-    assertOrThrow(isTelemetrySuppressed(), 'WaveCafee stable releases suppress legacy telemetry');
-    assertEqualOrThrow(postHogEnvironment(), null, 'WaveCafee stable releases suppress legacy PostHog');
+    assertOrThrow(
+      isTelemetrySuppressed(),
+      'WaveCafee stable releases suppress legacy telemetry',
+    );
+    assertEqualOrThrow(
+      postHogEnvironment(),
+      null,
+      'WaveCafee stable releases suppress legacy PostHog',
+    );
 
     mockVersion = '3.14.0-beta.1';
-    assertOrThrow(isTelemetrySuppressed(), 'WaveCafee beta releases suppress legacy telemetry');
-    assertEqualOrThrow(postHogEnvironment(), null, 'WaveCafee beta releases suppress legacy PostHog');
+    assertOrThrow(
+      isTelemetrySuppressed(),
+      'WaveCafee beta releases suppress legacy telemetry',
+    );
+    assertEqualOrThrow(
+      postHogEnvironment(),
+      null,
+      'WaveCafee beta releases suppress legacy PostHog',
+    );
 
     // 7. Old Flo developer flags cannot re-enable the legacy collectors.
     process.env.FLO_TELEMETRY_DEV = '1';
     process.env.FLO_POSTHOG_DEV = '1';
-    assertOrThrow(isTelemetrySuppressed(), 'FLO_TELEMETRY_DEV cannot re-enable the legacy collector');
-    assertEqualOrThrow(postHogEnvironment(), null, 'FLO_POSTHOG_DEV cannot re-enable legacy PostHog');
+    assertOrThrow(
+      isTelemetrySuppressed(),
+      'FLO_TELEMETRY_DEV cannot re-enable the legacy collector',
+    );
+    assertEqualOrThrow(
+      postHogEnvironment(),
+      null,
+      'FLO_POSTHOG_DEV cannot re-enable legacy PostHog',
+    );
     delete process.env.FLO_TELEMETRY_DEV;
     delete process.env.FLO_POSTHOG_DEV;
 
