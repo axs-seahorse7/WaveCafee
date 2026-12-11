@@ -2757,8 +2757,6 @@ router.put(
       if (req.params.key === PRODUCT_ANALYTICS_LEVEL_SETTING && value !== 'off') {
         return res.status(409).json({ error: 'Product analytics are disabled in WaveCafee.' });
       }
-        return res.status(400).json({ error: 'Value is required' });
-      }
       // Upgrades legacy string values to canonical structured JSON on save.
       if (req.params.key === 'bill_template' && !isAvailableBillTemplate(value)) {
         return res.status(400).json({ error: 'Unsupported bill template' });
