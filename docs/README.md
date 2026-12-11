@@ -33,6 +33,7 @@ How the system is put together and why its boundaries sit where they do.
 | [desktop-build.md](architecture/desktop-build.md) | The static-export boundary, the IPC surface, and native title-bar behaviour. |
 | [frontend.md](architecture/frontend.md) | The renderer: what a screen may reach, how it reads permissions, the interface contract, and its state, printing, and locales. |
 | [data-and-migrations.md](architecture/data-and-migrations.md) | Database path, the migration array, the two fail-closed rules, and backups. |
+| [licensing.md](architecture/licensing.md) | Signed desktop license tokens, local verification, Cloud checks, and order admission. |
 | [business-time.md](architecture/business-time.md) | UTC storage, business-local presentation, and day and shift boundaries. |
 | [authentication-and-authorization.md](architecture/authentication-and-authorization.md) | Roles, JWT lifecycle, the route-level authorization surface, and the boundaries the product does not harden. |
 | [printing.md](architecture/printing.md) | The print kernel, document model, language domains, renderers, transports, and printer profiles. |
