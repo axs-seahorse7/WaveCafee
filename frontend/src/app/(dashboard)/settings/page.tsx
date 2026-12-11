@@ -12,10 +12,6 @@ import {
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/auth';
-import {
-  ACTIONABLE_CLOUD_DELETION_STATUSES,
-  notifyCloudAccountStatusChanged,
-  useCloudAttentionStore,
 } from '@/store/cloud-attention';
 import {
   usePosSettingsStore,
@@ -82,7 +78,6 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
-import type { ProductAnalyticsLevel } from '@/components/analytics/ProductAnalyticsDialog';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { normalizeOptionalPhone } from '@/lib/phone';
@@ -146,15 +141,6 @@ import IntegrationsSettingsTab from '@/components/settings/IntegrationsSettingsT
 import OnlineOrderingSettingsTab from '@/components/settings/OnlineOrderingSettingsTab';
 
 const HIGHLIGHT_CLASSES = ['ring-2', 'ring-brand', 'ring-offset-2', 'transition-all'] as const;
-
-const INITIAL_CLOUD_STATUS = {
-  cloud_registration_status: 'unregistered',
-  cloud_services_disabled_by_user: false,
-  cloud_connected: false,
-  cloud_last_heartbeat: null as string | null,
-  cloud_last_error: null as string | null,
-  cloud_deletion_status: '',
-};
 
 const GOOGLE_DRIVE_JOB_POLL_INTERVAL_MS = 500;
 const GOOGLE_DRIVE_JOB_STATUS_RETRY_WINDOW_MS = 30_000;
@@ -488,13 +474,6 @@ export default function SettingsPage() {
   const canManageKdsView = isAdmin || tenantCan(currentTenant, 'kitchen.use');
   const canManageWhatsapp = tenantCan(currentTenant, 'whatsapp.manage');
   const canUseWhatsapp = tenantCan(currentTenant, 'whatsapp.use');
-  const cloudAttentionTenantId = useCloudAttentionStore((s) => s.tenantId);
-  const storeEmailNeedsAttention = useCloudAttentionStore((s) => s.emailNeedsAttention);
-  const storeDeletionNeedsAttention = useCloudAttentionStore((s) => s.deletionNeedsAttention);
-  const syncCloudAttentionAccount = useCloudAttentionStore((s) => s.syncAccount);
-  const syncCloudAttentionStatus = useCloudAttentionStore((s) => s.syncCloudStatus);
-  const hasStoreAttentionForTenant =
-    currentTenant?.id != null && cloudAttentionTenantId === currentTenant.id;
   const { confirm, ConfirmDialog } = useConfirm();
   const [stationRemoval, setStationRemoval] = useState<RemovalTarget | null>(null);
 
@@ -565,14 +544,6 @@ export default function SettingsPage() {
     typeof useAuthStore.getState === 'function'
       ? (useAuthStore.getState()?.currentTenant?.id ?? null)
       : currentTenantIdRef.current;
-  const isOwnerForTenant = (tenantId: number | null) => {
-    if (tenantId === null) return false;
-    if (typeof useAuthStore.getState === 'function') {
-      const activeTenant = useAuthStore.getState()?.currentTenant;
-      return activeTenant?.id === tenantId && tenantCan(activeTenant, 'cloud.account.manage');
-    }
-    return currentTenantIdRef.current === tenantId && isOwner;
-  };
   const syncTenantTracking = (tenantId: number | null) => {
     if (currentTenantIdRef.current !== tenantId) {
       currentTenantIdRef.current = tenantId;
@@ -590,17 +561,6 @@ export default function SettingsPage() {
       setZReportLanguagePolicyLoaded(false);
       setRefundPolicyHydrated(false);
       loadedSettingsTabs.current.clear();
-      cloudHydrationTenant.current = tenantId;
-      cloudHydrationGeneration.current += 1;
-      cloudHydrated.current = false;
-      cloudHydrationSucceeded.current = false;
-      cloudHydrationPromise.current = null;
-      cloudRegistrationStatus.current = 'unregistered';
-      setCloudAccount(null);
-      setCloudAccountLoadFailed(false);
-      cloudAccountRequestGeneration.current += 1;
-      setCloudStatus(INITIAL_CLOUD_STATUS);
-      setCloudPrivacyHydrated(false);
     }
   };
   const markHydrationTouched = (field: string) => {
@@ -619,12 +579,6 @@ export default function SettingsPage() {
   const businessHydrationPromise = useRef<Promise<void> | null>(null);
   const businessHydrationTenant = useRef<number | null>(null);
   const businessHydrated = useRef(false);
-  const cloudHydrationPromise = useRef<Promise<void> | null>(null);
-  const cloudHydrationTenant = useRef<number | null>(null);
-  const cloudHydrationGeneration = useRef(0);
-  const cloudHydrated = useRef(false);
-  const cloudHydrationSucceeded = useRef(false);
-  const cloudRegistrationStatus = useRef('unregistered');
   const healthCheckLoaded = useRef<string | null>(null);
   const [masterPinStatus, setMasterPinStatus] = useState<MasterPinStatus>({
     available: false,
@@ -940,99 +894,6 @@ export default function SettingsPage() {
   const [backupsLoadingMore, setBackupsLoadingMore] = useState(false);
   const [backupsLoadMoreError, setBackupsLoadMoreError] = useState<string | null>(null);
   const backupsGenerationRef = useRef(0);
-  const [cloudAccount, setCloudAccount] = useState<{
-    email?: string | null;
-    cloud_account_available?: boolean;
-    verified?: boolean;
-    verified_at?: string | null;
-    verification_sent_at?: string | null;
-    product_updates?: boolean;
-    marketing?: boolean;
-    deletion_request?: {
-      id?: string;
-      status?:
-        | 'pending'
-        | 'processing'
-        | 'approved'
-        | 'completed'
-        | 'deleted'
-        | 'failed'
-        | 'rejected'
-        | 'cancelled';
-      requested_at?: string;
-      reviewed_at?: string | null;
-      decision_note?: string | null;
-    } | null;
-  } | null>(null);
-  const [cloudAccountBusy, setCloudAccountBusy] = useState(false);
-  const [cloudAccountLoadFailed, setCloudAccountLoadFailed] = useState(false);
-  const cloudAccountRequestGeneration = useRef(0);
-  const [refreshingDeletionStatus, setRefreshingDeletionStatus] = useState(false);
-  const cloudAccountAvailable =
-    !cloudAccountLoadFailed && cloudAccount?.cloud_account_available !== false;
-  const cloudDeletionStatus = cloudAccount?.deletion_request?.status || '';
-  const cloudDeletionPending = cloudDeletionStatus === 'pending';
-  const cloudDeletionNeedsResolution = (
-    ACTIONABLE_CLOUD_DELETION_STATUSES as readonly string[]
-  ).includes(cloudDeletionStatus);
-  const cloudDeletionCanCancel =
-    ['pending', 'processing'].includes(cloudDeletionStatus) &&
-    Boolean(cloudAccount?.deletion_request?.id);
-
-  const fetchCloudAccount = async (signal?: AbortSignal): Promise<boolean> => {
-    if (process.env.NODE_ENV !== 'test') return false;
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return false;
-    const requestGeneration = ++cloudAccountRequestGeneration.current;
-    try {
-      const { data } = await api.get('/settings/cloud/account', signal ? { signal } : undefined);
-      if (signal?.aborted || getActiveTenantId() !== tenantId) return false;
-      if (requestGeneration !== cloudAccountRequestGeneration.current) return true;
-      setCloudAccount(data);
-      setCloudAccountLoadFailed(false);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionAccount(tenantId, data, false);
-      return true;
-    } catch (error) {
-      if (isRequestCancelled(error) || getActiveTenantId() !== tenantId) return false;
-      if (requestGeneration !== cloudAccountRequestGeneration.current) return false;
-      setCloudAccountLoadFailed(true);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionAccount(tenantId, null, true);
-      return false;
-    }
-  };
-
-  const updateCloudAccountPreference = async (patch: {
-    product_updates?: boolean;
-    marketing?: boolean;
-  }) => {
-    if (process.env.NODE_ENV !== 'test') return;
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    const requestGeneration = ++cloudAccountRequestGeneration.current;
-    setCloudAccountBusy(true);
-    try {
-      const { data } = await api.put('/settings/cloud/account/preferences', patch);
-      if (
-        getActiveTenantId() !== tenantId ||
-        requestGeneration !== cloudAccountRequestGeneration.current
-      ) {
-        return;
-      }
-      const next = cloudAccount ? { ...cloudAccount, ...data } : data;
-      setCloudAccount(next);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionAccount(tenantId, next, false);
-    } catch {
-      if (
-        getActiveTenantId() === tenantId &&
-        requestGeneration === cloudAccountRequestGeneration.current
-      ) {
-        toast.error(t('couldNotSavePreference'));
-      }
-    } finally {
-      setCloudAccountBusy(false);
-    }
-  };
-
   const fetchMasterPinStatus = useCallback(async (signal?: AbortSignal): Promise<boolean> => {
     try {
       const { data } = await api.get(
@@ -2037,93 +1898,6 @@ export default function SettingsPage() {
   );
   const [taxIdFormatCountryCode, setTaxIdFormatCountryCode] = useState('');
 
-  const [cloudSettings, setCloudSettings] = useState({
-    cloud_api_key: '',
-    cloud_store_id: '',
-    cloud_sync_enabled: false,
-    cloud_last_sync: null as string | null,
-  });
-  const [savedCloudSettings, setSavedCloudSettings] = useState(cloudSettings);
-  const cloudSettingsRef = useRef(cloudSettings);
-  const [cloudStatus, setCloudStatus] = useState(INITIAL_CLOUD_STATUS);
-  const [cloudPrivacyHydrated, setCloudPrivacyHydrated] = useState(false);
-
-  const [savingCloud, setSavingCloud] = useState(false);
-  const [registeringCloud, setRegisteringCloud] = useState(false);
-  const [showInitializeCloudConfirm, setShowInitializeCloudConfirm] = useState(false);
-
-  const cloudServicesStopped = cloudStatus.cloud_services_disabled_by_user;
-  const cloudDeletionFinal =
-    !cloudPrivacyHydrated ||
-    cloudAccountLoadFailed ||
-    cloudStatus.cloud_registration_status === 'deleted' ||
-    ['approved', 'completed', 'deleted'].includes(cloudStatus.cloud_deletion_status);
-  const cloudDeletionNeedsAction =
-    !cloudDeletionFinal &&
-    (cloudDeletionNeedsResolution ||
-      (ACTIONABLE_CLOUD_DELETION_STATUSES as readonly string[]).includes(
-        cloudStatus.cloud_deletion_status,
-      ));
-
-  const refreshCloudStatus = async () => {
-    if (process.env.NODE_ENV !== 'test') return;
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    try {
-      const { data } = await api.get('/settings/cloud');
-      if (getActiveTenantId() !== tenantId) return;
-      const nextCloudStatus = {
-        cloud_registration_status: data.cloud_registration_status || 'unregistered',
-        cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
-        cloud_connected: !!data.cloud_connected,
-        cloud_last_heartbeat: data.cloud_last_heartbeat || null,
-        cloud_last_error: data.cloud_last_error || null,
-        cloud_deletion_status: data.cloud_deletion_status || '',
-      };
-      setCloudStatus(nextCloudStatus);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionStatus(tenantId, nextCloudStatus);
-      setCloudSettings((previous) => ({
-        ...previous,
-        cloud_sync_enabled: !!data.cloud_sync_enabled,
-        cloud_last_sync: data.cloud_last_sync || null,
-      }));
-      setSavedCloudSettings((previous) => ({
-        ...previous,
-        cloud_sync_enabled: !!data.cloud_sync_enabled,
-        cloud_last_sync: data.cloud_last_sync || null,
-      }));
-    } catch {
-      // Keep the last known status if the local settings request fails.
-    }
-  };
-
-  const refreshDeletionStatus = async () => {
-    if (process.env.NODE_ENV !== 'test') return;
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    setRefreshingDeletionStatus(true);
-    try {
-      await api.get('/settings/cloud/delete-data/status');
-      if (getActiveTenantId() !== tenantId) return;
-      await Promise.all([fetchCloudAccount(), refreshCloudStatus()]);
-      if (getActiveTenantId() !== tenantId) return;
-      notifyCloudAccountStatusChanged();
-      toast.success(t('cloudDeletionStatusRefreshed'));
-    } catch {
-      if (getActiveTenantId() === tenantId) {
-        toast.error(t('cloudDeletionStatusRefreshFailed'));
-      }
-    } finally {
-      setRefreshingDeletionStatus(false);
-    }
-  };
-
-  const [analyticsLevel, setAnalyticsLevel] = useState<ProductAnalyticsLevel>('off');
-  const [savingAnalytics, setSavingAnalytics] = useState(false);
-
-  const [diagnosticsConsent, setDiagnosticsConsent] = useState(true);
-  const [savingDiagnosticsConsent, setSavingDiagnosticsConsent] = useState(false);
-
   const [googleDriveStatus, setGoogleDriveStatus] = useState<GoogleDriveStatus>({
     configured: false,
     auth_state: 'disconnected',
@@ -2213,7 +1987,6 @@ export default function SettingsPage() {
     printingFormRef.current = printingForm;
     billFormRef.current = billForm;
     businessFormRef.current = form;
-    cloudSettingsRef.current = cloudSettings;
     orderNumberFormRef.current = orderNumberForm;
   }, [
     loyaltyEnabled,
@@ -2226,7 +1999,6 @@ export default function SettingsPage() {
     printingForm,
     billForm,
     form,
-    cloudSettings,
     orderNumberForm,
   ]);
 
@@ -2672,104 +2444,6 @@ export default function SettingsPage() {
       } catch (error) {
         if (businessHydrationPromise.current === promise) businessHydrationPromise.current = null;
         throw error;
-      }
-    };
-
-    const loadCloud = async (required = false) => {
-      if (process.env.NODE_ENV !== 'test') return;
-      const cloudSettingsAtHydrationStart = { ...cloudSettingsRef.current };
-      const tenantId = tenantIdAtHydrationStart;
-      if (cloudHydrationTenant.current !== tenantId) {
-        cloudHydrationTenant.current = tenantId;
-        cloudHydrationGeneration.current += 1;
-        cloudHydrated.current = false;
-        cloudHydrationSucceeded.current = false;
-        cloudHydrationPromise.current = null;
-        cloudRegistrationStatus.current = 'unregistered';
-        setCloudPrivacyHydrated(false);
-      }
-      const loadGeneration = cloudHydrationGeneration.current;
-      try {
-        if (cloudHydrated.current) {
-          if (required && !cloudHydrationSucceeded.current && active())
-            throw new Error('Cloud hydration failed');
-        } else {
-          if (cloudHydrationPromise.current) {
-            try {
-              await cloudHydrationPromise.current;
-            } catch (error) {
-              if (cloudHydrationGeneration.current !== loadGeneration || !active()) return;
-              if (!isRequestCancelled(error)) throw error;
-            }
-          }
-          if (cloudHydrationGeneration.current !== loadGeneration || !active()) {
-            return;
-          }
-          if (cloudHydrated.current) {
-            if (required && !cloudHydrationSucceeded.current && active())
-              throw new Error('Cloud hydration failed');
-          } else {
-            const requestGeneration = cloudHydrationGeneration.current;
-            const promise = (async () => {
-              const { data } = await get('/settings/cloud');
-              if (!active()) {
-                if (cloudHydrationGeneration.current === requestGeneration) {
-                  cloudHydrationPromise.current = null;
-                }
-                return;
-              }
-              if (cloudHydrationGeneration.current !== requestGeneration) return;
-              const settings = {
-                cloud_api_key: data.cloud_api_key || '',
-                cloud_store_id: data.cloud_store_id || '',
-                cloud_sync_enabled: !!data.cloud_sync_enabled,
-                cloud_last_sync: data.cloud_last_sync || null,
-              };
-              cloudRegistrationStatus.current = data.cloud_registration_status || 'unregistered';
-              const mergedCloudSettings = mergeHydratedValues(
-                cloudSettingsRef.current,
-                cloudSettingsAtHydrationStart,
-                settings,
-                hydrationTouchSnapshot,
-              );
-              setCloudSettings(mergedCloudSettings);
-              setSavedCloudSettings(settings);
-              const nextCloudStatus = {
-                cloud_registration_status: data.cloud_registration_status || 'unregistered',
-                cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
-                cloud_connected: !!data.cloud_connected,
-                cloud_last_heartbeat: data.cloud_last_heartbeat || null,
-                cloud_last_error: data.cloud_last_error || null,
-                cloud_deletion_status: data.cloud_deletion_status || '',
-              };
-              setCloudStatus(nextCloudStatus);
-              if (isOwnerForTenant(tenantId)) {
-                syncCloudAttentionStatus(tenantId, nextCloudStatus);
-              }
-              cloudHydrationSucceeded.current = true;
-              cloudHydrated.current = true;
-            })();
-            cloudHydrationPromise.current = promise;
-            try {
-              await promise;
-            } catch (error) {
-              if (cloudHydrationPromise.current === promise && isRequestCancelled(error)) {
-                cloudHydrationPromise.current = null;
-              }
-              throw error;
-            }
-          }
-        }
-      } catch (error) {
-        if (!active() || isRequestCancelled(error) || required) throw error;
-        cloudHydrationSucceeded.current = false;
-        cloudHydrated.current = true;
-        cloudRegistrationStatus.current = 'unregistered';
-        setCloudStatus((previous) => ({
-          ...previous,
-          cloud_registration_status: 'unregistered',
-          cloud_connected: false,
-        }));
       }
     };
 
@@ -3280,9 +2954,7 @@ export default function SettingsPage() {
     if (!tenantId) return Promise.resolve();
     const { signal } = controller;
     const key = `${tenantId}:${tab}${tab === 'mobile-access' && !includeStatusOnly ? ':status' : ''}`;
-    const requiresCloudHydration =
-      tab === 'mobile-access' && !includeStatusOnly && !cloudHydrationSucceeded.current;
-    if (loadedSettingsTabs.current.has(key) && !requiresCloudHydration) return Promise.resolve();
+    if (loadedSettingsTabs.current.has(key)) return Promise.resolve();
     const existing = settingsTabLoadPromises.current.get(key);
     if (existing) return existing;
     const promise = loadSettingsTab(tab, signal, includeStatusOnly).then(() => {
@@ -3410,145 +3082,6 @@ export default function SettingsPage() {
     if (!canManageDatabase) return;
     void handleRestoreFromFile();
   }, [canManageDatabase, requestedAction, handleRestoreFromFile, router]);
-
-  const saveCloud = async (silent = false) => {
-    if (process.env.NODE_ENV !== 'test' || !canManageCloud) return;
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    setSavingCloud(true);
-    try {
-      const resumingStoppedCloud = cloudServicesStopped && cloudSettings.cloud_sync_enabled;
-      const res = await api.put('/settings/cloud', {
-        cloud_sync_enabled: cloudSettings.cloud_sync_enabled,
-        cloud_reports_enabled: resumingStoppedCloud ? true : undefined,
-        cloud_command_polling_enabled: resumingStoppedCloud ? true : undefined,
-      });
-      if (getActiveTenantId() !== tenantId) return;
-      const next = { ...cloudSettings, ...res.data };
-      setCloudSettings(next);
-      setSavedCloudSettings(next);
-      const nextCloudStatus = {
-        cloud_registration_status: res.data.cloud_registration_status || 'unregistered',
-        cloud_services_disabled_by_user: !!res.data.cloud_services_disabled_by_user,
-        cloud_connected: !!res.data.cloud_connected,
-        cloud_last_heartbeat: res.data.cloud_last_heartbeat || null,
-        cloud_last_error: res.data.cloud_last_error || null,
-        cloud_deletion_status: res.data.cloud_deletion_status || '',
-      };
-      setCloudStatus(nextCloudStatus);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionStatus(tenantId, nextCloudStatus);
-      await fetchCloudAccount();
-      if (getActiveTenantId() !== tenantId) return;
-      notifyCloudAccountStatusChanged();
-      if (!silent) toast.success(t('cloudSaved'));
-    } catch (err) {
-      if (!silent && getActiveTenantId() === tenantId) toast.error(t('cloudSaveFailed'));
-      throw err;
-    } finally {
-      setSavingCloud(false);
-    }
-  };
-
-  const resetCloud = () => {
-    if (process.env.NODE_ENV !== 'test') return;
-    setCloudSettings(savedCloudSettings);
-  };
-
-  const registerCloud = async (email: string) => {
-    if (process.env.NODE_ENV !== 'test' || !canManageCloud) return;
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    setRegisteringCloud(true);
-    try {
-      const res = await api.post('/settings/cloud/register', { email });
-      if (getActiveTenantId() !== tenantId) return;
-      const registrationStatus = res.data.cloud_registration_status || 'unregistered';
-      cloudRegistrationStatus.current = registrationStatus;
-      cloudHydrationGeneration.current += 1;
-      cloudHydrated.current = false;
-      cloudHydrationSucceeded.current = false;
-      cloudHydrationPromise.current = null;
-      const nextCloudStatus = {
-        cloud_registration_status: registrationStatus,
-        cloud_services_disabled_by_user: !!res.data.cloud_services_disabled_by_user,
-        cloud_connected: !!res.data.cloud_connected,
-        cloud_last_heartbeat: res.data.cloud_last_heartbeat || null,
-        cloud_last_error: res.data.cloud_last_error || null,
-        cloud_deletion_status: res.data.cloud_deletion_status || '',
-      };
-      setCloudStatus(nextCloudStatus);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionStatus(tenantId, nextCloudStatus);
-      setCloudSettings((prev) => ({
-        ...prev,
-        cloud_api_key: res.data.cloud_api_key || prev.cloud_api_key,
-        cloud_store_id: res.data.cloud_store_id || prev.cloud_store_id,
-      }));
-      await fetchCloudAccount();
-      if (getActiveTenantId() !== tenantId) return;
-      notifyCloudAccountStatusChanged();
-      if (registrationStatus === 'registered') {
-        const mobileAccessKeys = [`${tenantId}:mobile-access`, `${tenantId}:mobile-access:status`];
-        mobileAccessKeys.forEach((key) => {
-          settingsTabLoadControllers.current.get(key)?.abort();
-          settingsTabLoadControllers.current.delete(key);
-          settingsTabLoadPromises.current.delete(key);
-          loadedSettingsTabs.current.delete(key);
-        });
-        if (activeTabRef.current === 'mobile-access') {
-          const controller = new AbortController();
-          mobileAccessRequestController.current = controller;
-          try {
-            await startSettingsTabLoad('mobile-access', controller);
-          } finally {
-            if (mobileAccessRequestController.current === controller) {
-              mobileAccessRequestController.current = null;
-            }
-            controller.abort();
-          }
-        }
-        if (getActiveTenantId() === tenantId) {
-          toast.success(t('cloudRegistrationSuccess'));
-        }
-      }
-    } catch (error) {
-      if (isRequestCancelled(error)) return;
-      if (getActiveTenantId() === tenantId) {
-        toast.error(t('cloudRegistrationFailed'));
-      }
-    } finally {
-      setRegisteringCloud(false);
-    }
-  };
-
-  const saveAnalyticsLevel = async (level: ProductAnalyticsLevel) => {
-    if (!isAdmin) return;
-    const previous = analyticsLevel;
-    setAnalyticsLevel(level);
-    setSavingAnalytics(true);
-    try {
-      await api.put('/settings/product-analytics', { level });
-    } catch {
-      setAnalyticsLevel(previous);
-      toast.error(t('saveFailed'));
-    } finally {
-      setSavingAnalytics(false);
-    }
-  };
-
-  const saveDiagnosticsConsent = async (enabled: boolean) => {
-    if (!isAdmin) return;
-    const previous = diagnosticsConsent;
-    setDiagnosticsConsent(enabled);
-    setSavingDiagnosticsConsent(true);
-    try {
-      await api.put('/settings/diagnostics_consent', { value: enabled ? 'true' : 'false' });
-    } catch {
-      setDiagnosticsConsent(previous);
-      toast.error(t('saveFailed'));
-    } finally {
-      setSavingDiagnosticsConsent(false);
-    }
-  };
 
   const connectGoogleDrive = async () => {
     if (!canManageGoogleDrive) return;
@@ -7129,35 +6662,6 @@ export default function SettingsPage() {
         onDone={() => void fetchStations()}
       />
       {ConfirmDialog}
-
-      {/* Initialize Cloud Disclaimer Dialog */}
-      <Dialog open={showInitializeCloudConfirm} onOpenChange={setShowInitializeCloudConfirm}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('cloudInitializeDialogTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('cloudInitializeDialogBody')}
-              <br />
-              <br />
-              {t('cloudInitializeDialogBody2')}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowInitializeCloudConfirm(false)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              disabled={registeringCloud}
-              onClick={() => {
-                setShowInitializeCloudConfirm(false);
-                registerCloud('');
-              }}
-            >
-              {registeringCloud ? t('registering') : t('cloudInitializeAccept')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <MasterPinPrompt
         open={pinGate !== null}
