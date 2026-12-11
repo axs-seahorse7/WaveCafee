@@ -47,6 +47,7 @@ import {
 import { runAsChannel } from '../change-context';
 import { emitDomainEvent, subscribeDomainEvents } from '../domain-events';
 import { isOfflineMode, onOfflineModeDisabled, onOfflineModeEnabled } from '../offline-mode';
+import { isLegacyFloServiceAllowed } from '../legacy-flo-service-policy';
 import { AssistError, receiveAssist } from '../table-assist';
 import { isQrOrderingOpen, readOrderingSite } from '../table-qr';
 import { ForwardError, forwardApiRequest } from './api-forward';
@@ -151,6 +152,10 @@ export class GatewayConnector {
 
   /** Starts watching for the conditions to connect. Nothing connects until the owner enrolls. */
   start(): void {
+    if (!isLegacyFloServiceAllowed()) {
+      this.stop();
+      return;
+    }
     if (this.running) return;
     this.running = true;
     this.unsubscribe = [
