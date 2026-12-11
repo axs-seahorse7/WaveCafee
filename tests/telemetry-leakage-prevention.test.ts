@@ -93,19 +93,19 @@ async function run() {
     delete process.env.FLO_TELEMETRY_DEV;
     assertOrThrow(isTelemetrySuppressed(), 'Unpackaged dev run suppresses telemetry by default');
 
-    // 7. Development run with FLO_TELEMETRY_DEV=1 allows telemetry.
+    // 7. A developer override cannot enable telemetry outside the isolated test harness.
     process.env.FLO_TELEMETRY_DEV = '1';
-    assertOrThrow(!isTelemetrySuppressed(), 'FLO_TELEMETRY_DEV=1 unsuppresses dev telemetry');
+    assertOrThrow(isTelemetrySuppressed(), 'developer override cannot enable dev telemetry');
 
-    // 8. Packaged release with no test flags allows telemetry.
+    // 8. Packaged release remains blocked even with no test flags.
     delete process.env.FLO_TELEMETRY_DEV;
     mockPackaged = true;
     mockVersion = '3.13.0';
-    assertOrThrow(!isTelemetrySuppressed(), 'Clean packaged build allows permitted telemetry');
+    assertOrThrow(isTelemetrySuppressed(), 'clean packaged WaveCafee build remains blocked');
 
-    // 9. Beta releases allow telemetry when packaged.
+    // 9. Beta releases are also blocked.
     mockVersion = '3.14.0-beta.1';
-    assertOrThrow(!isTelemetrySuppressed(), 'Packaged beta release allows permitted telemetry');
+    assertOrThrow(isTelemetrySuppressed(), 'packaged beta WaveCafee build remains blocked');
 
     // 10. Fixture version 2.7.2-test suppresses telemetry by default, but allows telemetry when FLO_TELEMETRY_DEV=1.
     mockVersion = '2.7.2-test';
