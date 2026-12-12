@@ -989,8 +989,6 @@ export default function SettingsPage() {
     }
   };
 
-
-
   const fetchMasterPinStatus = useCallback(async (signal?: AbortSignal): Promise<boolean> => {
     try {
       const { data } = await api.get(
@@ -2048,8 +2046,6 @@ export default function SettingsPage() {
       // Keep the last known status if the local settings request fails.
     }
   };
-
-
 
   const [analyticsLevel, setAnalyticsLevel] = useState<ProductAnalyticsLevel>('off');
   const [savingAnalytics, setSavingAnalytics] = useState(false);
@@ -3385,8 +3381,6 @@ export default function SettingsPage() {
   const resetCloud = () => {
     setCloudSettings(savedCloudSettings);
   };
-
-
 
   const saveAnalyticsLevel = async (level: ProductAnalyticsLevel) => {
     if (!isAdmin) return;
@@ -6671,8 +6665,8 @@ export default function SettingsPage() {
                   </p>
                   <p className="text-sm text-muted-foreground">
                     Café orders, bills, inventory, customer records and sales data stay on this
-                    computer. Legacy FloAdmin reporting, remote commands and companion services
-                    are not connected.
+                    computer. Legacy FloAdmin reporting, remote commands and companion services are
+                    not connected.
                   </p>
                   <Button asChild variant="outline">
                     <Link href="/license">Open license status</Link>
