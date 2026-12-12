@@ -115,15 +115,8 @@ async function main() {
   assert.equal(count('tables'), 0, 'fresh install starts with no sample tables');
   assert.equal(count('printers'), 0, 'fresh install starts with no default printer');
   assert.equal(setting('cloud_server_url'), '', 'legacy cloud server URL is not seeded');
-  assert.match(
-    setting('cloud_pos_hash') || '',
-    /^pos_[a-f0-9]{40}$/,
-    'fresh install has a POS hash',
-  );
-  assert.ok(
-    (setting('cloud_device_secret') || '').length >= 32,
-    'fresh install has a local cloud secret',
-  );
+  assert.equal(setting('cloud_pos_hash'), '', 'legacy Flo POS identity is not seeded');
+  assert.equal(setting('cloud_device_secret'), '', 'legacy Flo device secret is not seeded');
   assert.equal(count('cloud_sync_outbox'), 0, 'fresh install starts with an empty cloud outbox');
   assert.equal(count('country_packs'), 1, 'fresh install registers only the generic tax pack');
   assert.deepEqual(
