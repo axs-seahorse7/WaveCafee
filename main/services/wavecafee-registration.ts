@@ -42,12 +42,7 @@ export function registerWaveCafeeInstallation(): Promise<void> {
   if (registrationInFlight) return registrationInFlight;
 
   registrationInFlight = (async () => {
-    if (
-      isDemoMode() ||
-      isOfflineMode() ||
-      process.env.NODE_ENV === 'test' ||
-      !isDatabaseOpen()
-    ) {
+    if (isDemoMode() || isOfflineMode() || process.env.NODE_ENV === 'test' || !isDatabaseOpen()) {
       return;
     }
 
@@ -61,9 +56,7 @@ export function registerWaveCafeeInstallation(): Promise<void> {
 
     let installId = (getSettingValue('wavecafee_install_id') || '').trim();
     if (
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        installId,
-      )
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installId)
     ) {
       installId = randomUUID();
       saveSettings({ wavecafee_install_id: installId });
