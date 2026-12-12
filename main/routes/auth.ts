@@ -71,6 +71,7 @@ import {
 } from '../services/posthog-identity';
 import { recordAudit } from '../services/audit-log';
 import { recordPasswordLogin } from '../services/login-audit';
+import { registerWaveCafeeInstallation } from '../services/wavecafee-registration';
 
 const router = Router();
 
@@ -1949,7 +1950,8 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       });
     })();
 
-    // Legacy FloAdmin registration is intentionally not started by WaveCafee setup.
+    // Register the completed café installation with WaveCafee Cloud; POS setup remains local.
+    void registerWaveCafeeInstallation();
     syncPostHogIdentity();
     capturePostHogUsage('setup_completed', {
       setup_profile: normalizedSetupProfile,
