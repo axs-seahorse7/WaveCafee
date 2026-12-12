@@ -23,12 +23,15 @@ const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-diagnostics-bounds-')
 const originalFetch = globalThis.fetch;
 const priorTelemetryDev = process.env.WAVECAFEE_TEST_TELEMETRY;
 const priorOffline = process.env.FLO_MATRIX_OFFLINE;
+const priorCi = process.env.CI;
 
 function restoreEnv(): void {
   if (priorTelemetryDev === undefined) delete process.env.WAVECAFEE_TEST_TELEMETRY;
   else process.env.WAVECAFEE_TEST_TELEMETRY = priorTelemetryDev;
   if (priorOffline === undefined) delete process.env.FLO_MATRIX_OFFLINE;
   else process.env.FLO_MATRIX_OFFLINE = priorOffline;
+  if (priorCi === undefined) delete process.env.CI;
+  else process.env.CI = priorCi;
 }
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron') {
@@ -107,6 +110,7 @@ const settle = async (predicate: () => boolean, timeoutMs = 5000) => {
 
 async function main() {
   process.env.NODE_ENV = 'test';
+  delete process.env.CI;
   process.env.WAVECAFEE_TEST_TELEMETRY = '1';
   process.env.FLO_MATRIX_OFFLINE = '1';
   console.log('Diagnostics Bounds Tests');
