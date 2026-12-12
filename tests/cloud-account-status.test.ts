@@ -48,12 +48,12 @@ const {
   isFloAdminCloudEnabled,
 } = require('../main/services/cloud-sync');
 
-assert.equal(
+assertEqual(
   isFloAdminCloudEnabled({ NODE_ENV: 'production' }),
   false,
   'WaveCafee production builds do not enable the legacy FloAdmin cloud',
 );
-assert.equal(
+assertEqual(
   isFloAdminCloudEnabled({ NODE_ENV: 'production', WAVECAFEE_ENABLE_FLOADMIN_CLOUD: '1' }),
   true,
   'the legacy FloAdmin cloud requires an explicit override outside tests',
