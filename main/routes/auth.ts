@@ -63,6 +63,7 @@ import { capturePostHogUsage, syncPostHogIdentity } from '../services/posthog';
 import { PRODUCT_ANALYTICS_LEVEL_SETTING } from '../services/posthog-identity';
 import { recordAudit } from '../services/audit-log';
 import { recordPasswordLogin } from '../services/login-audit';
+import { registerWaveCafeeInstallation } from '../services/wavecafee-registration';
 
 const router = Router();
 
@@ -1912,6 +1913,8 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       });
     })();
 
+    // Register the completed café installation with WaveCafee Cloud.
+    void registerWaveCafeeInstallation();
     syncPostHogIdentity();
     capturePostHogUsage('setup_completed', {
       setup_profile: normalizedSetupProfile,
