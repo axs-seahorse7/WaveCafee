@@ -97,6 +97,7 @@ function seedUser(db: any, id: string, role: string) {
 }
 
 async function main() {
+  process.env.NODE_ENV = 'test';
   console.log('Offline mode');
   console.log('='.repeat(60));
   resetCounters();
@@ -314,7 +315,7 @@ async function main() {
     {
       const savedNodeEnv = process.env.NODE_ENV;
       const savedCi = process.env.CI;
-      const savedPostHogDev = process.env.FLO_POSTHOG_DEV;
+      const savedPostHogDev = process.env.WAVECAFEE_TEST_POSTHOG;
       const savedProcessType = (process as any).type;
       const savedFetch = globalThis.fetch;
       let posthogFetchCount = 0;
@@ -348,9 +349,9 @@ async function main() {
       });
 
       try {
-        delete process.env.NODE_ENV;
+        process.env.NODE_ENV = 'test';
         delete process.env.CI;
-        process.env.FLO_POSTHOG_DEV = '1';
+        process.env.WAVECAFEE_TEST_POSTHOG = '1';
         (process as any).type = 'browser';
         upsertSettings({
           posthog_project_token: 'phc_offline_test_token',
@@ -391,8 +392,8 @@ async function main() {
         else process.env.NODE_ENV = savedNodeEnv;
         if (savedCi === undefined) delete process.env.CI;
         else process.env.CI = savedCi;
-        if (savedPostHogDev === undefined) delete process.env.FLO_POSTHOG_DEV;
-        else process.env.FLO_POSTHOG_DEV = savedPostHogDev;
+        if (savedPostHogDev === undefined) delete process.env.WAVECAFEE_TEST_POSTHOG;
+        else process.env.WAVECAFEE_TEST_POSTHOG = savedPostHogDev;
         await api(baseUrl, '/api/settings/offline-mode', {
           method: 'PUT',
           body: { offline_mode: false },
@@ -603,12 +604,12 @@ async function main() {
       // 3c. Anonymous telemetry sendEvent and sendAnonymousDiagnosticReport abort on Offline mode.
       const savedNodeEnv = process.env.NODE_ENV;
       const savedCi = process.env.CI;
-      const savedTelemetryDev = process.env.FLO_TELEMETRY_DEV;
+      const savedTelemetryDev = process.env.WAVECAFEE_TEST_TELEMETRY;
       const savedFetch = globalThis.fetch;
       try {
-        delete process.env.NODE_ENV;
+        process.env.NODE_ENV = 'test';
         delete process.env.CI;
-        process.env.FLO_TELEMETRY_DEV = '1';
+        process.env.WAVECAFEE_TEST_TELEMETRY = '1';
         upsertSettings({
           telemetry_enabled: 'true',
           diagnostics_consent: 'enabled',
@@ -695,8 +696,8 @@ async function main() {
         else process.env.NODE_ENV = savedNodeEnv;
         if (savedCi === undefined) delete process.env.CI;
         else process.env.CI = savedCi;
-        if (savedTelemetryDev === undefined) delete process.env.FLO_TELEMETRY_DEV;
-        else process.env.FLO_TELEMETRY_DEV = savedTelemetryDev;
+        if (savedTelemetryDev === undefined) delete process.env.WAVECAFEE_TEST_TELEMETRY;
+        else process.env.WAVECAFEE_TEST_TELEMETRY = savedTelemetryDev;
       }
     }
 
@@ -704,7 +705,7 @@ async function main() {
     {
       const savedNodeEnv = process.env.NODE_ENV;
       const savedCi = process.env.CI;
-      const savedTelemetryDev = process.env.FLO_TELEMETRY_DEV;
+      const savedTelemetryDev = process.env.WAVECAFEE_TEST_TELEMETRY;
       const savedFetch = globalThis.fetch;
       const telemetryEvents: string[] = [];
       globalThis.fetch = (async (input: any, init?: RequestInit) => {
@@ -718,9 +719,9 @@ async function main() {
         return savedFetch(input, init);
       }) as typeof fetch;
       try {
-        delete process.env.NODE_ENV;
+        process.env.NODE_ENV = 'test';
         delete process.env.CI;
-        process.env.FLO_TELEMETRY_DEV = '1';
+        process.env.WAVECAFEE_TEST_TELEMETRY = '1';
         upsertSettings({ offline_mode: 'true', telemetry_enabled: 'true' });
         telemetry.start();
         assertEqualOrThrow(
@@ -773,8 +774,8 @@ async function main() {
         else process.env.NODE_ENV = savedNodeEnv;
         if (savedCi === undefined) delete process.env.CI;
         else process.env.CI = savedCi;
-        if (savedTelemetryDev === undefined) delete process.env.FLO_TELEMETRY_DEV;
-        else process.env.FLO_TELEMETRY_DEV = savedTelemetryDev;
+        if (savedTelemetryDev === undefined) delete process.env.WAVECAFEE_TEST_TELEMETRY;
+        else process.env.WAVECAFEE_TEST_TELEMETRY = savedTelemetryDev;
         await api(baseUrl, '/api/settings/offline-mode', {
           method: 'PUT',
           body: { offline_mode: false },

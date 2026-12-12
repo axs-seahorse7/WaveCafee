@@ -32,7 +32,6 @@ import { POS_CATEGORY_SORTS, POS_ITEM_SORTS } from '@/lib/pos-sort';
 import { AccentThemePicker } from '@/components/layout/AccentTheme';
 import { CustomerDisplayCard } from '@/components/settings/CustomerDisplayCard';
 import { SecureNetworkCard } from '@/components/settings/SecureNetworkCard';
-import { ConnectCard } from '@/components/settings/ConnectCard';
 import type {
   KotLanguagePolicy,
   PrimaryLanguageSelection,
@@ -61,7 +60,6 @@ import {
   QrCode,
   CheckCircle2,
   Cloud,
-  CloudOff,
   Percent,
   AlertTriangle,
   SunMoon,
@@ -131,7 +129,6 @@ import { InvoiceDesigner } from '@/components/settings/InvoiceDesigner';
 import type { HealthCheckReport } from '@/types/electron';
 import { useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
-import { useFormatDate } from '@/hooks/useFormatDate';
 import { useUpdateStatus } from '@/hooks/useUpdateStatus';
 import { tenantCan } from '@/lib/permissions';
 import { searchSettingsCatalog, type SettingsSearchResult } from '@/lib/settings-search';
@@ -462,7 +459,6 @@ export default function SettingsPage() {
   const tOnboarding = useTranslations('onboarding');
   const demoMode = useSyncExternalStore(subscribeDemoMode, isDemoMode, getServerDemoMode);
   const canViewOnboarding = canUseOnboardingForTenant(currentTenant, demoMode);
-  const { formatTime, formatDateTime } = useFormatDate();
   const isAdmin = tenantCan(currentTenant, 'settings.manage');
   const isOwner = tenantCan(currentTenant, 'cloud.account.manage');
   const canManageRefundPolicy = currentTenant?.role === 'owner' && isAdmin;
@@ -964,21 +960,14 @@ export default function SettingsPage() {
       decision_note?: string | null;
     } | null;
   } | null>(null);
-  const [cloudAccountBusy, setCloudAccountBusy] = useState(false);
   const [cloudAccountLoadFailed, setCloudAccountLoadFailed] = useState(false);
   const cloudAccountRequestGeneration = useRef(0);
-  const [refreshingDeletionStatus, setRefreshingDeletionStatus] = useState(false);
   const cloudAccountAvailable =
     !cloudAccountLoadFailed && cloudAccount?.cloud_account_available !== false;
   const cloudDeletionStatus = cloudAccount?.deletion_request?.status || '';
-  const cloudDeletionPending = cloudDeletionStatus === 'pending';
   const cloudDeletionNeedsResolution = (
     ACTIONABLE_CLOUD_DELETION_STATUSES as readonly string[]
   ).includes(cloudDeletionStatus);
-  const cloudDeletionCanCancel =
-    ['pending', 'processing'].includes(cloudDeletionStatus) &&
-    Boolean(cloudAccount?.deletion_request?.id);
-
   const fetchCloudAccount = async (signal?: AbortSignal): Promise<boolean> => {
     const tenantId = getActiveTenantId();
     if (tenantId === null) return false;
@@ -997,37 +986,6 @@ export default function SettingsPage() {
       setCloudAccountLoadFailed(true);
       if (isOwnerForTenant(tenantId)) syncCloudAttentionAccount(tenantId, null, true);
       return false;
-    }
-  };
-
-  const updateCloudAccountPreference = async (patch: {
-    product_updates?: boolean;
-    marketing?: boolean;
-  }) => {
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    const requestGeneration = ++cloudAccountRequestGeneration.current;
-    setCloudAccountBusy(true);
-    try {
-      const { data } = await api.put('/settings/cloud/account/preferences', patch);
-      if (
-        getActiveTenantId() !== tenantId ||
-        requestGeneration !== cloudAccountRequestGeneration.current
-      ) {
-        return;
-      }
-      const next = cloudAccount ? { ...cloudAccount, ...data } : data;
-      setCloudAccount(next);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionAccount(tenantId, next, false);
-    } catch {
-      if (
-        getActiveTenantId() === tenantId &&
-        requestGeneration === cloudAccountRequestGeneration.current
-      ) {
-        toast.error(t('couldNotSavePreference'));
-      }
-    } finally {
-      setCloudAccountBusy(false);
     }
   };
 
@@ -1513,7 +1471,6 @@ export default function SettingsPage() {
   const [moreApps, setMoreApps] = useState<MoreApp[]>([]);
   // Starts true until the About tab performs its first load.
   const [moreAppsLoading, setMoreAppsLoading] = useState(true);
-  const [revflo, setRevflo] = useState<MoreApp | null>(null);
 
   // ── Updates ─────────────────────────────────────────────────────────────────
   const {
@@ -2045,8 +2002,6 @@ export default function SettingsPage() {
   const [cloudPrivacyHydrated, setCloudPrivacyHydrated] = useState(false);
 
   const [savingCloud, setSavingCloud] = useState(false);
-  const [registeringCloud, setRegisteringCloud] = useState(false);
-  const [showInitializeCloudConfirm, setShowInitializeCloudConfirm] = useState(false);
 
   const cloudServicesStopped = cloudStatus.cloud_services_disabled_by_user;
   const cloudDeletionFinal =
@@ -2089,26 +2044,6 @@ export default function SettingsPage() {
       }));
     } catch {
       // Keep the last known status if the local settings request fails.
-    }
-  };
-
-  const refreshDeletionStatus = async () => {
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    setRefreshingDeletionStatus(true);
-    try {
-      await api.get('/settings/cloud/delete-data/status');
-      if (getActiveTenantId() !== tenantId) return;
-      await Promise.all([fetchCloudAccount(), refreshCloudStatus()]);
-      if (getActiveTenantId() !== tenantId) return;
-      notifyCloudAccountStatusChanged();
-      toast.success(t('cloudDeletionStatusRefreshed'));
-    } catch {
-      if (getActiveTenantId() === tenantId) {
-        toast.error(t('cloudDeletionStatusRefreshFailed'));
-      }
-    } finally {
-      setRefreshingDeletionStatus(false);
     }
   };
 
@@ -2506,7 +2441,7 @@ export default function SettingsPage() {
   const loadSettingsTab = async (
     tab: string,
     signal: AbortSignal,
-    includeStatusOnly = true,
+    _includeStatusOnly = true,
   ): Promise<void> => {
     const get = async (path: string) => {
       for (let attempt = 0; ; attempt += 1) {
@@ -3217,18 +3152,6 @@ export default function SettingsPage() {
         setDiagnosticsConsent(
           diagnosticsResponse ? diagnosticsResponse.data.setting?.value !== 'false' : true,
         );
-        const [cloudLoaded, accountLoaded] = await Promise.all([
-          canManageCloud
-            ? loadCloud(true)
-                .then(() => true)
-                .catch((error) => {
-                  if (isRequestCancelled(error)) throw error;
-                  return false;
-                })
-            : Promise.resolve(true),
-          isOwner ? fetchCloudAccount(signal) : Promise.resolve(true),
-        ]);
-        if (!cloudLoaded || !accountLoaded) throw new Error('Privacy hydration failed');
         if (active()) setCloudPrivacyHydrated(true);
         return;
       }
@@ -3250,10 +3173,7 @@ export default function SettingsPage() {
         }
         return;
       }
-      if (tab === 'account') {
-        if (isOwner) await fetchCloudAccount(signal);
-        return;
-      }
+      if (tab === 'account') return;
       if (tab === 'about') {
         setMoreAppsLoading(true);
         try {
@@ -3269,17 +3189,7 @@ export default function SettingsPage() {
         return;
       }
       if (tab === 'mobile-access') {
-        if (includeStatusOnly && canManageMobileAccess) {
-          try {
-            const revfloResponse = await get('/more-apps/revflo');
-            if (active()) setRevflo(revfloResponse.data.app || null);
-          } catch (error) {
-            if (isRequestCancelled(error)) throw error;
-          }
-        }
-        if (canManageCloud || canManageMobileAccess) {
-          await loadCloud(!includeStatusOnly && canManageCloud);
-        }
+        if (canManageCloud) await loadCloud(false);
       }
     } catch (error) {
       if (!isRequestCancelled(error) && active()) {
@@ -3470,72 +3380,6 @@ export default function SettingsPage() {
 
   const resetCloud = () => {
     setCloudSettings(savedCloudSettings);
-  };
-
-  const registerCloud = async (email: string) => {
-    if (!canManageCloud) return;
-    const tenantId = getActiveTenantId();
-    if (tenantId === null) return;
-    setRegisteringCloud(true);
-    try {
-      const res = await api.post('/settings/cloud/register', { email });
-      if (getActiveTenantId() !== tenantId) return;
-      const registrationStatus = res.data.cloud_registration_status || 'unregistered';
-      cloudRegistrationStatus.current = registrationStatus;
-      cloudHydrationGeneration.current += 1;
-      cloudHydrated.current = false;
-      cloudHydrationSucceeded.current = false;
-      cloudHydrationPromise.current = null;
-      const nextCloudStatus = {
-        cloud_registration_status: registrationStatus,
-        cloud_services_disabled_by_user: !!res.data.cloud_services_disabled_by_user,
-        cloud_connected: !!res.data.cloud_connected,
-        cloud_last_heartbeat: res.data.cloud_last_heartbeat || null,
-        cloud_last_error: res.data.cloud_last_error || null,
-        cloud_deletion_status: res.data.cloud_deletion_status || '',
-      };
-      setCloudStatus(nextCloudStatus);
-      if (isOwnerForTenant(tenantId)) syncCloudAttentionStatus(tenantId, nextCloudStatus);
-      setCloudSettings((prev) => ({
-        ...prev,
-        cloud_api_key: res.data.cloud_api_key || prev.cloud_api_key,
-        cloud_store_id: res.data.cloud_store_id || prev.cloud_store_id,
-      }));
-      await fetchCloudAccount();
-      if (getActiveTenantId() !== tenantId) return;
-      notifyCloudAccountStatusChanged();
-      if (registrationStatus === 'registered') {
-        const mobileAccessKeys = [`${tenantId}:mobile-access`, `${tenantId}:mobile-access:status`];
-        mobileAccessKeys.forEach((key) => {
-          settingsTabLoadControllers.current.get(key)?.abort();
-          settingsTabLoadControllers.current.delete(key);
-          settingsTabLoadPromises.current.delete(key);
-          loadedSettingsTabs.current.delete(key);
-        });
-        if (activeTabRef.current === 'mobile-access') {
-          const controller = new AbortController();
-          mobileAccessRequestController.current = controller;
-          try {
-            await startSettingsTabLoad('mobile-access', controller);
-          } finally {
-            if (mobileAccessRequestController.current === controller) {
-              mobileAccessRequestController.current = null;
-            }
-            controller.abort();
-          }
-        }
-        if (getActiveTenantId() === tenantId) {
-          toast.success(t('cloudRegistrationSuccess'));
-        }
-      }
-    } catch (error) {
-      if (isRequestCancelled(error)) return;
-      if (getActiveTenantId() === tenantId) {
-        toast.error(t('cloudRegistrationFailed'));
-      }
-    } finally {
-      setRegisteringCloud(false);
-    }
   };
 
   const saveAnalyticsLevel = async (level: ProductAnalyticsLevel) => {
@@ -6548,121 +6392,19 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
-              {isOwner && (
-                <div
-                  data-setting-section="account-contact-email"
-                  className={`rounded-xl border p-6 ${cloudAccountAvailable && cloudAccount?.email && !cloudAccount.verified ? 'border-red-200 dark:border-red-800/40 bg-red-50/40 dark:bg-red-950/20' : 'border-border bg-card'}`}
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h2 className="font-semibold text-foreground">{t('contactEmailTitle')}</h2>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {cloudAccountLoadFailed ? (
-                          t('cloudAccountLoadFailed')
-                        ) : cloudAccountAvailable ? (
-                          <Ltr>
-                            {cloudAccount?.email || user?.email || t('noCloudContactEmail')}
-                          </Ltr>
-                        ) : (
-                          t('cloudAccountUnavailable')
-                        )}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${!cloudAccountAvailable ? 'bg-muted text-muted-foreground' : cloudAccount?.verified ? 'bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-300' : 'bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}
-                    >
-                      {cloudAccountLoadFailed
-                        ? t('cloudStatusUnavailable')
-                        : !cloudAccountAvailable
-                          ? t('cloudUnavailableBadge')
-                          : cloudAccount?.verified
-                            ? t('cloudVerified')
-                            : t('cloudPendingVerification')}
-                    </span>
-                  </div>
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    {cloudAccountLoadFailed
-                      ? t('cloudAccountLoadError')
-                      : cloudAccountAvailable
-                        ? t('cloudVerificationHint')
-                        : cloudDeletionPending
-                          ? t('cloudDeletionPendingHint')
-                          : cloudDeletionStatus === 'processing'
-                            ? t('cloudDeletionProcessingHint')
-                            : cloudDeletionStatus === 'failed' ||
-                                cloudStatus.cloud_deletion_status === 'failed'
-                              ? t('cloudDeletionFailedHint')
-                              : t('cloudEnableHintAccount')}
-                  </p>
-                  {cloudAccountLoadFailed && (
-                    <Button
-                      variant="outline"
-                      className="mt-4"
-                      onClick={() => void fetchCloudAccount()}
-                    >
-                      {t('retry')}
-                    </Button>
-                  )}
-                  {cloudAccountAvailable && !cloudAccount?.verified && (
-                    <Button
-                      className="mt-4"
-                      disabled={cloudAccountBusy}
-                      onClick={async () => {
-                        const tenantId = getActiveTenantId();
-                        if (tenantId === null) return;
-                        setCloudAccountBusy(true);
-                        try {
-                          await api.post('/settings/cloud/account/verification');
-                          if (getActiveTenantId() !== tenantId) return;
-                          toast.success(t('verificationEmailQueued'));
-                          await fetchCloudAccount();
-                        } catch (err) {
-                          if (getActiveTenantId() === tenantId) {
-                            const detail = (err as { response?: { data?: { error?: string } } })
-                              .response?.data?.error;
-                            toast.error(
-                              detail
-                                ? `${t('verificationEmailFailed')}: ${detail}`
-                                : t('verificationEmailFailed'),
-                            );
-                          }
-                        } finally {
-                          setCloudAccountBusy(false);
-                        }
-                      }}
-                    >
-                      {cloudAccountBusy
-                        ? t('cloudSendingVerification')
-                        : t('cloudSendVerificationEmail')}
-                    </Button>
-                  )}
-                  {cloudAccountAvailable && (
-                    <div className="mt-5 space-y-3 border-t border-border pt-4">
-                      <label className="flex items-center justify-between gap-4 text-sm">
-                        <span>{t('cloudPrefProductUpdates')}</span>
-                        <Toggle
-                          value={Boolean(cloudAccount?.product_updates)}
-                          label={t('cloudPrefProductUpdates')}
-                          onChange={(value) => {
-                            void updateCloudAccountPreference({ product_updates: value });
-                          }}
-                        />
-                      </label>
-                      <label className="flex items-center justify-between gap-4 text-sm">
-                        <span>{t('cloudPrefMarketing')}</span>
-                        <Toggle
-                          value={Boolean(cloudAccount?.marketing)}
-                          label={t('cloudPrefMarketing')}
-                          onChange={(value) => {
-                            void updateCloudAccountPreference({ marketing: value });
-                          }}
-                        />
-                      </label>
-                      <p className="text-xs text-muted-foreground">{t('cloudPrefNote')}</p>
-                    </div>
-                  )}
-                </div>
-              )}
+              <div
+                data-setting-section="wavecafee-license"
+                className="bg-card rounded-xl border border-border p-6 space-y-3"
+              >
+                <h2 className="font-semibold text-foreground">WaveCafee subscription</h2>
+                <p className="text-sm text-muted-foreground">
+                  Manage this installation&apos;s signed café license, subscription validity and
+                  Cloud verification.
+                </p>
+                <Button asChild variant="outline">
+                  <Link href="/license">Manage license</Link>
+                </Button>
+              </div>
             </SettingsTabShell>
           </TabsContent>
 
@@ -6712,6 +6454,14 @@ export default function SettingsPage() {
                   ))}
                 </fieldset>
                 <p className="text-xs text-muted-foreground">{tAnalytics('settingsHint')}</p>
+                <p
+                  className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground"
+                  data-testid="wavecafee-analytics-disabled"
+                >
+                  Remote usage analytics and automatic diagnostics are disabled in this WaveCafee
+                  build. Preferences are stored locally; nothing is sent to the legacy Flo
+                  collectors.
+                </p>
 
                 <div className="border-t border-border pt-4">
                   <label
@@ -6729,127 +6479,6 @@ export default function SettingsPage() {
                   <p className="text-xs text-muted-foreground mt-1">{t('storeDiagnosticsHint')}</p>
                 </div>
               </div>
-
-              {isOwner && (
-                <div
-                  data-setting-section="cloud-privacy-controls"
-                  className="rounded-xl border border-border bg-card p-6"
-                >
-                  <h2 className="font-semibold text-foreground">{t('cloudPrivacyControls')}</h2>
-                  <p className="mt-2 text-sm text-muted-foreground">{t('cloudStopReversible')}</p>
-                  {cloudAccount?.deletion_request && (
-                    <div
-                      className={`mt-4 rounded-lg border p-3 text-sm ${cloudAccount.deletion_request.status === 'pending' || cloudAccount.deletion_request.status === 'processing' ? 'border-amber-200 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300' : cloudAccount.deletion_request.status === 'approved' || cloudAccount.deletion_request.status === 'completed' || cloudAccount.deletion_request.status === 'deleted' ? 'border-green-200 dark:border-green-800/40 bg-green-50 dark:bg-green-950/40 text-green-800 dark:text-green-300' : cloudAccount.deletion_request.status === 'failed' ? 'border-red-200 dark:border-red-800/40 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300' : 'border-border bg-muted text-foreground'}`}
-                    >
-                      <p className="font-semibold">
-                        {t('cloudDeletionRequest', {
-                          status: cloudAccount.deletion_request.status || '',
-                        })}
-                      </p>
-                      {cloudAccount.deletion_request.id && (
-                        <p className="mt-1 font-mono text-xs">
-                          <Ltr>{cloudAccount.deletion_request.id}</Ltr>
-                        </p>
-                      )}
-                      {cloudAccount.deletion_request.decision_note && (
-                        <p className="mt-2">{cloudAccount.deletion_request.decision_note}</p>
-                      )}
-                    </div>
-                  )}
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    <Button
-                      variant="outline"
-                      onClick={async () => {
-                        const tenantId = getActiveTenantId();
-                        if (tenantId === null) return;
-                        if (!(await confirm(t('cloudStopAllConfirm')))) return;
-                        if (getActiveTenantId() !== tenantId) return;
-                        try {
-                          const { data } = await api.post('/settings/cloud/stop-all');
-                          if (getActiveTenantId() !== tenantId) return;
-                          const nextCloudStatus = {
-                            cloud_registration_status:
-                              data.cloud_registration_status || 'unregistered',
-                            cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
-                            cloud_connected: !!data.cloud_connected,
-                            cloud_last_heartbeat: data.cloud_last_heartbeat || null,
-                            cloud_last_error: data.cloud_last_error || null,
-                            cloud_deletion_status: data.cloud_deletion_status || '',
-                          };
-                          setCloudStatus(nextCloudStatus);
-                          if (isOwnerForTenant(tenantId)) {
-                            syncCloudAttentionStatus(tenantId, nextCloudStatus);
-                          }
-                          setCloudSettings((previous) => ({
-                            ...previous,
-                            cloud_sync_enabled: !!data.cloud_sync_enabled,
-                            cloud_last_sync: data.cloud_last_sync || null,
-                          }));
-                          setSavedCloudSettings((previous) => ({
-                            ...previous,
-                            cloud_sync_enabled: !!data.cloud_sync_enabled,
-                            cloud_last_sync: data.cloud_last_sync || null,
-                          }));
-                          setAnalyticsLevel('off');
-                          setDiagnosticsConsent(false);
-                          await fetchCloudAccount();
-                          if (getActiveTenantId() !== tenantId) return;
-                          notifyCloudAccountStatusChanged();
-                          toast.success(t('cloudAllStopped'));
-                        } catch {
-                          if (getActiveTenantId() === tenantId) {
-                            toast.error(t('cloudStopFailed'));
-                          }
-                        }
-                      }}
-                    >
-                      <CloudOff size={16} className="me-2" />
-                      {t('cloudStopAllButton')}
-                    </Button>
-                    {!cloudDeletionFinal && (
-                      <Button
-                        variant="destructive"
-                        disabled={
-                          cloudAccount?.deletion_request?.status === 'pending' ||
-                          cloudAccount?.deletion_request?.status === 'processing' ||
-                          cloudAccount?.deletion_request?.status === 'approved' ||
-                          cloudStatus.cloud_deletion_status === 'processing'
-                        }
-                        onClick={() => {
-                          const phrase = window.prompt(t('cloudDeletePrompt'));
-                          if (phrase === 'DELETE CLOUD DATA') setPinGate({ mode: 'delete-cloud' });
-                          else if (phrase !== null) toast.error(t('confirmationPhraseMismatch'));
-                        }}
-                      >
-                        <Trash2 size={16} className="me-2" />
-                        {t('cloudDeleteDataButton')}
-                      </Button>
-                    )}
-                    {cloudDeletionNeedsAction && (
-                      <>
-                        <Button
-                          variant="outline"
-                          onClick={() => void refreshDeletionStatus()}
-                          disabled={refreshingDeletionStatus}
-                        >
-                          {refreshingDeletionStatus
-                            ? t('cloudRefreshingDeletion')
-                            : t('cloudRefreshDeletion')}
-                        </Button>
-                        {cloudDeletionCanCancel && (
-                          <Button
-                            variant="outline"
-                            onClick={() => setPinGate({ mode: 'cancel-cloud-deletion' })}
-                          >
-                            {t('cloudCancelDeletion')}
-                          </Button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                  <p className="mt-3 text-xs text-muted-foreground">{t('cloudTelemetryNote')}</p>
-                </div>
-              )}
             </SettingsTabShell>
           </TabsContent>
 
@@ -7022,249 +6651,27 @@ export default function SettingsPage() {
           <TabsContent value="mobile-access">
             {canManageMobileAccess ? (
               <SettingsTabShell title={t('tabMobileAccess')}>
-                {/* FloAdmin — cloud services */}
                 <div
-                  data-setting-section="floadmin-reporting"
-                  className="bg-card rounded-xl border border-border p-6 space-y-5"
+                  data-setting-section="wavecafee-cloud"
+                  className="bg-card rounded-xl border border-border p-6 space-y-4"
                 >
                   <div className="flex items-center gap-2">
                     <Cloud size={20} className="text-brand" />
-                    <div>
-                      <h2 className="font-semibold text-foreground">
-                        {t('floadminSalesReporting')}
-                      </h2>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {t('floadminSalesReportingHint')}
-                      </p>
-                    </div>
+                    <h2 className="font-semibold text-foreground">WaveCafee Cloud</h2>
                   </div>
-
-                  {cloudStatus.cloud_registration_status === 'unregistered' ? (
-                    <div className="bg-muted rounded-xl p-6 flex flex-col items-center justify-center text-center space-y-4">
-                      <div className="p-3 bg-card rounded-full shadow-sm">
-                        <Cloud className="w-6 h-6 text-brand" />
-                      </div>
-                      <div>
-                        <h3 className="font-medium text-foreground">
-                          {t('cloudServicesDisabled')}
-                        </h3>
-                        <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-                          {t('cloudServicesDisabledHint')}
-                        </p>
-                      </div>
-                      <button
-                        disabled={!canManageCloud}
-                        onClick={() => {
-                          if (!canManageCloud) return;
-                          setShowInitializeCloudConfirm(true);
-                        }}
-                        className="px-4 py-2 bg-brand text-white text-sm font-medium rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {t('cloudInitializeButton')}
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="rounded-lg border border-border px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
-                        <div className="flex items-center gap-2">
-                          {cloudStatus.cloud_registration_status === 'registered' &&
-                          !cloudServicesStopped ? (
-                            <CheckCircle2 size={16} className="text-green-600 shrink-0" />
-                          ) : (
-                            <CloudOff size={16} className="text-muted-foreground shrink-0" />
-                          )}
-                          <div>
-                            <p className="text-sm font-medium text-foreground">
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                cloudServicesStopped &&
-                                t('cloudServicesStopped')}
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                !cloudServicesStopped &&
-                                (cloudStatus.cloud_connected
-                                  ? t('connectedToFloadmin')
-                                  : t('registeredReconnecting'))}
-                              {cloudStatus.cloud_registration_status === 'rejected' &&
-                                t('registrationRejected')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                (cloudStatus.cloud_last_error ||
-                                  cloudStatus.cloud_deletion_status === 'failed') &&
-                                t('cloudDeletionFailed')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                cloudStatus.cloud_deletion_status === 'processing' &&
-                                t('cloudDeletionProcessing')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                !cloudStatus.cloud_last_error &&
-                                cloudStatus.cloud_deletion_status !== 'failed' &&
-                                cloudStatus.cloud_deletion_status !== 'processing' &&
-                                t('cloudDeletionPending')}
-                              {cloudStatus.cloud_registration_status === 'deleted' &&
-                                t('cloudDataDeleted')}
-                              {(cloudStatus.cloud_registration_status === 'unregistered' ||
-                                cloudStatus.cloud_registration_status === 'registration_failed') &&
-                                t('notRegistered')}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                cloudServicesStopped &&
-                                t('cloudResumeHint')}
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                !cloudServicesStopped &&
-                                cloudStatus.cloud_last_heartbeat &&
-                                t('lastSync', {
-                                  time: formatTime(cloudStatus.cloud_last_heartbeat),
-                                })}
-                              {cloudStatus.cloud_registration_status === 'rejected' &&
-                                t('registrationContactSupport')}
-                              {cloudStatus.cloud_registration_status === 'registration_failed' &&
-                                (cloudStatus.cloud_last_error
-                                  ? t('registrationLastError', {
-                                      error: cloudStatus.cloud_last_error,
-                                    })
-                                  : t('registrationLastFailed'))}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                (cloudStatus.cloud_last_error ||
-                                  cloudStatus.cloud_deletion_status === 'failed') &&
-                                t('cloudDeletionFailedHint2')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                cloudStatus.cloud_deletion_status === 'processing' &&
-                                t('cloudDeletionProcessingHint2')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                !cloudStatus.cloud_last_error &&
-                                cloudStatus.cloud_deletion_status !== 'failed' &&
-                                cloudStatus.cloud_deletion_status !== 'processing' &&
-                                t('cloudServicesStoppedHint')}
-                              {cloudStatus.cloud_registration_status === 'deleted' &&
-                                t('cloudDataDeletedHint')}
-                              {cloudStatus.cloud_registration_status === 'unregistered' &&
-                                t('registrationRegisterHelp')}
-                            </p>
-                          </div>
-                        </div>
-                        {cloudStatus.cloud_registration_status !== 'registered' &&
-                          cloudStatus.cloud_registration_status !== 'deletion_pending' &&
-                          cloudStatus.cloud_registration_status !== 'deleted' && (
-                            <button
-                              onClick={() => registerCloud('')}
-                              disabled={!canManageCloud || registeringCloud}
-                              className="px-4 py-2 text-sm bg-brand text-white rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed font-medium shrink-0"
-                            >
-                              {registeringCloud ? t('registering') : t('registerWithFloadmin')}
-                            </button>
-                          )}
-                      </div>
-
-                      {cloudStatus.cloud_registration_status !== 'deleted' && (
-                        <div className="space-y-3">
-                          <p className="text-sm text-muted-foreground">
-                            {t('cloudManagedAutomatically')}
-                          </p>
-
-                          <label
-                            className={`flex items-start gap-3 ${canManageCloud ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-                          >
-                            <input
-                              type="checkbox"
-                              disabled={!canManageCloud}
-                              checked={cloudSettings.cloud_sync_enabled}
-                              onChange={(e) => {
-                                if (!canManageCloud) return;
-                                markHydrationTouched('cloud_sync_enabled');
-                                setCloudSettings({
-                                  ...cloudSettings,
-                                  cloud_sync_enabled: e.target.checked,
-                                });
-                              }}
-                              className="mt-0.5 rounded border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
-                            />
-                            <div>
-                              <span className="text-sm font-medium text-foreground block">
-                                {cloudServicesStopped
-                                  ? t('cloudEnableButton')
-                                  : t('enableBillSync')}
-                              </span>
-                              <p className="text-xs text-muted-foreground mt-1">
-                                {cloudServicesStopped
-                                  ? t('cloudResumeHintStopped')
-                                  : t('enableBillSyncHint')}
-                              </p>
-                            </div>
-                          </label>
-
-                          {cloudSettings.cloud_last_sync && (
-                            <p className="text-xs text-muted-foreground">
-                              {t('lastSync', {
-                                time: formatDateTime(cloudSettings.cloud_last_sync),
-                              })}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
+                  <p className="text-sm text-muted-foreground">
+                    WaveCafee Cloud is used for subscription activation and license verification.
+                    Software updates are delivered from the WaveCafee release repository.
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Café orders, bills, inventory, customer records and sales data stay on this
+                    computer. Legacy FloAdmin reporting, remote commands and companion services are
+                    not connected.
+                  </p>
+                  <Button asChild variant="outline">
+                    <Link href="/license">Open license status</Link>
+                  </Button>
                 </div>
-
-                {/* RevFlo — app download */}
-                <div
-                  data-setting-section="revflo-mobile"
-                  className="bg-card rounded-xl border border-border p-6 space-y-5"
-                >
-                  <div className="flex items-center gap-2">
-                    <Smartphone size={20} className="text-muted-foreground" />
-                    <div>
-                      <h2 className="font-semibold text-foreground">
-                        {revflo?.name || t('revflo')}
-                      </h2>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {revflo?.tagline || t('revfloHint')}
-                      </p>
-                    </div>
-                  </div>
-
-                  {revflo?.available && (
-                    <div className="flex flex-col sm:flex-row gap-5 items-start border border-border rounded-xl p-5">
-                      <div className="shrink-0">
-                        {revflo.qr_data_url ? (
-                          <img
-                            src={revflo.qr_data_url}
-                            alt={t('appQrAlt', { name: revflo.name })}
-                            className="w-28 h-28 rounded-lg border border-border"
-                          />
-                        ) : (
-                          <div className="w-28 h-28 rounded-lg border border-border flex items-center justify-center text-muted-foreground">
-                            <QrCode size={32} />
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex gap-3 text-sm">
-                        {revflo.ios_url && (
-                          <a
-                            href={revflo.ios_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-brand hover:underline"
-                          >
-                            {t('downloadForIos')}
-                          </a>
-                        )}
-                        {revflo.android_url && (
-                          <a
-                            href={revflo.android_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-brand hover:underline"
-                          >
-                            {t('downloadForAndroid')}
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <ConnectCard
-                  canChangeSettings={canManageCloud && currentTenant?.role === 'owner'}
-                  canPair={canManageMobileAccess}
-                />
               </SettingsTabShell>
             ) : (
               <div className="flex flex-col items-center justify-center py-24 text-center">
@@ -7641,35 +7048,6 @@ export default function SettingsPage() {
         onDone={() => void fetchStations()}
       />
       {ConfirmDialog}
-
-      {/* Initialize Cloud Disclaimer Dialog */}
-      <Dialog open={showInitializeCloudConfirm} onOpenChange={setShowInitializeCloudConfirm}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('cloudInitializeDialogTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('cloudInitializeDialogBody')}
-              <br />
-              <br />
-              {t('cloudInitializeDialogBody2')}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowInitializeCloudConfirm(false)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              disabled={registeringCloud}
-              onClick={() => {
-                setShowInitializeCloudConfirm(false);
-                registerCloud('');
-              }}
-            >
-              {registeringCloud ? t('registering') : t('cloudInitializeAccept')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <MasterPinPrompt
         open={pinGate !== null}

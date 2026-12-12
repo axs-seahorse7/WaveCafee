@@ -89,76 +89,59 @@ async function run() {
       assertOrThrow(isTelemetrySuppressed(), `Version "${testVer}" suppresses telemetry`);
     }
 
-    // 6. Development run (unpackaged / dev build) suppresses transmission by default.
-    mockVersion = '3.13.0';
+    // 6. WaveCafee never sends to the legacy Flo collector, regardless of build type.
     mockPackaged = false;
-    delete process.env.FLO_TELEMETRY_DEV;
-    assertOrThrow(isTelemetrySuppressed(), 'Unpackaged dev run suppresses telemetry by default');
-
-    // 7. Development run with FLO_TELEMETRY_DEV=1 allows telemetry.
-    process.env.FLO_TELEMETRY_DEV = '1';
-    assertOrThrow(!isTelemetrySuppressed(), 'FLO_TELEMETRY_DEV=1 unsuppresses dev telemetry');
-
-    // 8. Packaged release with no test flags allows telemetry.
-    delete process.env.FLO_TELEMETRY_DEV;
-    mockPackaged = true;
     mockVersion = '3.13.0';
-    assertOrThrow(!isTelemetrySuppressed(), 'Clean packaged build allows permitted telemetry');
-
-    // 9. Beta releases allow telemetry when packaged.
-    mockVersion = '3.14.0-beta.1';
-    assertOrThrow(!isTelemetrySuppressed(), 'Packaged beta release allows permitted telemetry');
-
-    // 10. Fixture version 2.7.2-test suppresses telemetry by default, but allows telemetry when FLO_TELEMETRY_DEV=1.
-    mockVersion = '2.7.2-test';
+    process.env.NODE_ENV = 'production';
     delete process.env.FLO_TELEMETRY_DEV;
-    assertOrThrow(isTelemetrySuppressed(), 'Version "2.7.2-test" suppresses telemetry by default');
-    process.env.FLO_TELEMETRY_DEV = '1';
-    assertOrThrow(
-      !isTelemetrySuppressed(),
-      'Version "2.7.2-test" is permitted when FLO_TELEMETRY_DEV=1',
-    );
-
-    // 11. Conflicting environment variables: offline/e2e switches take precedence over FLO_TELEMETRY_DEV=1.
-    process.env.FLO_MATRIX_OFFLINE = '1';
     assertOrThrow(
       isTelemetrySuppressed(),
-      'FLO_MATRIX_OFFLINE=1 takes precedence over FLO_TELEMETRY_DEV=1',
+      'WaveCafee development builds suppress legacy telemetry',
     );
-    delete process.env.FLO_MATRIX_OFFLINE;
-
-    process.env.E2E_TASK_LOCAL_PORTS = '1';
-    assertOrThrow(
-      isTelemetrySuppressed(),
-      'E2E_TASK_LOCAL_PORTS takes precedence over FLO_TELEMETRY_DEV=1',
-    );
-    delete process.env.E2E_TASK_LOCAL_PORTS;
-
-    process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK = '1';
-    assertOrThrow(
-      isTelemetrySuppressed(),
-      'FLO_E2E_SKIP_OPTIONAL_NETWORK takes precedence over FLO_TELEMETRY_DEV=1',
-    );
-    delete process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
-
-    // 12. CI environment suppresses telemetry by default.
-    process.env.CI = 'true';
-    delete process.env.FLO_TELEMETRY_DEV;
-    assertOrThrow(isTelemetrySuppressed(), 'CI=true suppresses telemetry');
-    assertEqualOrThrow(postHogEnvironment(), null, 'CI=true suppresses PostHog');
-    delete process.env.CI;
-
-    // 13. NODE_ENV=test suppresses telemetry in packaged mode when FLO_MATRIX_OFFLINE is unset.
-    process.env.NODE_ENV = 'test';
-    delete process.env.FLO_MATRIX_OFFLINE;
-    mockPackaged = true;
-    mockVersion = '3.13.0';
-    assertOrThrow(isTelemetrySuppressed(), 'NODE_ENV=test suppresses telemetry in packaged mode');
     assertEqualOrThrow(
       postHogEnvironment(),
       null,
-      'NODE_ENV=test suppresses PostHog in packaged mode',
+      'WaveCafee development builds suppress legacy PostHog',
     );
+
+    mockPackaged = true;
+    mockVersion = '3.13.0';
+    assertOrThrow(isTelemetrySuppressed(), 'WaveCafee stable releases suppress legacy telemetry');
+    assertEqualOrThrow(
+      postHogEnvironment(),
+      null,
+      'WaveCafee stable releases suppress legacy PostHog',
+    );
+
+    mockVersion = '3.14.0-beta.1';
+    assertOrThrow(isTelemetrySuppressed(), 'WaveCafee beta releases suppress legacy telemetry');
+    assertEqualOrThrow(
+      postHogEnvironment(),
+      null,
+      'WaveCafee beta releases suppress legacy PostHog',
+    );
+
+    // 7. Old Flo developer flags cannot re-enable the legacy collectors.
+    process.env.FLO_TELEMETRY_DEV = '1';
+    process.env.FLO_POSTHOG_DEV = '1';
+    assertOrThrow(
+      isTelemetrySuppressed(),
+      'FLO_TELEMETRY_DEV cannot re-enable the legacy collector',
+    );
+    assertEqualOrThrow(
+      postHogEnvironment(),
+      null,
+      'FLO_POSTHOG_DEV cannot re-enable legacy PostHog',
+    );
+    delete process.env.FLO_TELEMETRY_DEV;
+    delete process.env.FLO_POSTHOG_DEV;
+
+    // 8. Test and CI environments remain suppressed as well.
+    process.env.NODE_ENV = 'test';
+    process.env.CI = 'true';
+    assertOrThrow(isTelemetrySuppressed(), 'Tests and CI suppress telemetry');
+    assertEqualOrThrow(postHogEnvironment(), null, 'Tests and CI suppress PostHog');
+    delete process.env.CI;
 
     // 14. Server error sanitization bounds and safety checks.
     const { sanitizeServerError } = require('../frontend/src/lib/order-attempt');

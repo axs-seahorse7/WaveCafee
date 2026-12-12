@@ -209,5 +209,5 @@ build, not against `dev-server.js`. If a behaviour only appears under `npm run d
 
 ## Uncaught failures outside the lifecycle
 
-`uncaughtException` and `unhandledRejection` are logged and reported to telemetry. They do not by
+`uncaughtException` and `unhandledRejection` are logged locally. WaveCafee production telemetry is disabled, so these failures are not sent to the legacy Flo collector or PostHog. They do not by
 themselves trigger cleanup; the shutdown entrypoints decide whether the process is exiting.

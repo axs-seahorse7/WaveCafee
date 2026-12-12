@@ -103,7 +103,7 @@ function main() {
   assert.equal(isLicenseProtectedOrderWrite('PATCH', '/api/orders/123'), false);
 
   initDatabase();
-  assert.equal(getLatestSupportedSchemaVersion(), 141);
+  assert.equal(getLatestSupportedSchemaVersion(), 142);
   const licenseTable = getDatabase()
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'license_state'")
     .get();

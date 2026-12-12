@@ -142,256 +142,23 @@ with `offline` and serializes them with backup and restore work.
 
 **Demo mode.** Generating, uploading and sharing are refused.
 
-## Anonymous telemetry
+## Legacy usage telemetry and PostHog (disabled in WaveCafee)
 
-Posts anonymous usage and error events to `https://telemetry.flopos.com/collect`.
+The inherited FloCafe source includes anonymous telemetry and PostHog clients, but WaveCafee
+production builds do not connect to `telemetry.flopos.com` or any PostHog host. The transport gate
+in `main/services/telemetry.ts` suppresses every production telemetry/diagnostic request, and
+`postHogEnvironment()` returns no environment outside isolated tests. The legacy
+`FLO_TELEMETRY_DEV` and `FLO_POSTHOG_DEV` flags cannot re-enable those transports.
 
-**Enabled by** the `telemetry_enabled` setting, read as on when the value is `'true'`. It ships
-**on** for a new install, which writes `telemetry_enabled` as `'true'`. An install that already
-carries an explicit value keeps it, because the `telemetry_default_on_for_new_installs` migration
-that flips the default uses `INSERT OR IGNORE`; an install that already ran the earlier
-`seed_telemetry_settings` migration therefore still holds `'false'`.
+First-run setup no longer asks the merchant to consent to legacy analytics, and the setup route
+stores the analytics profile as `off` with `telemetry_enabled=false`. Existing installations
+may retain older preference values, but those values cannot bypass the WaveCafee transport gate.
+The Privacy settings surface explains that these preferences are stored locally and do not enable
+remote collection in this build.
 
-**Offline behaviour.** Events are dropped, not queued. There is no telemetry outbox.
-
-The same `telemetry_enabled` switch also gates PostHog usage events and the installation email,
-described under PostHog below. The collector at `https://telemetry.flopos.com/collect` sends no name
-and no email.
-
-**Run mode and install source.** Every telemetry event and every FloAdmin registration carries two
-provenance fields, so a merchant install is distinguishable from a developer's local run. `run_mode`
-is `packaged` or `dev`, read from `app.isPackaged`. `install_source` is `github`, `ms_store`,
-`mac_app_store`, `snap`, `appimage`, `flatpak`, `deb`, `rpm`, `linux_package`, or `dev`, resolved in
-this order:
-
-1. An unpackaged build reports `dev` for both fields, which also covers non-Electron hosts.
-2. `process.windowsStore` -> `ms_store`; `process.mas` -> `mac_app_store`.
-3. `SNAP` -> `snap`; `APPIMAGE` -> `appimage`; `FLATPAK_ID` -> `flatpak`. An empty or whitespace
-   variable is not a signal.
-4. `win32` or `darwin` -> `github`, the GitHub-release installers.
-5. Anything else is a native Linux package, and its format is read from `/etc/os-release`:
-   `ID` first, then the `ID_LIKE` family list, giving `deb` for the Debian/Ubuntu families and `rpm`
-   for the RHEL/Fedora/SUSE families. Derivatives resolve through `ID_LIKE`, so Rocky or Linux Mint
-   are classified without being listed themselves.
-
-An unreadable or unrecognised `/etc/os-release` reports `linux_package`. That is a real value, not a
-placeholder for "unknown": the distribution could not be identified, so the format is not guessed and
-neither `deb` nor `rpm` is claimed. Detection is total - outside Electron, in unit tests and scripts,
-it degrades to `dev` rather than throwing.
-
-**Demo mode.** Not started; the demo database has telemetry and anonymous data consent off.
-
-## PostHog
-
-Optional product analytics and error tracking, next to the anonymous collector. The client sends
-only when a project token and a host resolve. `readPostHogConfig()` in
-`main/services/posthog-config.ts` takes the token from `FLO_POSTHOG_DEV_TOKEN` (development only),
-then the `posthog_project_token` setting, then `posthog_project_token` in
-`dist/main/build-identity.json`; the host comes from the `posthog_host` setting, then
-`posthog_host` in `build-identity.json`, then the EU Cloud public capture host
-`https://eu.i.posthog.com`. No migration seeds either setting. `scripts/copy-runtime-assets.cjs`
-writes the build-time `POSTHOG_PROJECT_TOKEN` and `POSTHOG_HOST` into `build-identity.json`, and
-only the release and Mac App Store workflows set them, so local builds and forks carry no token. No
-environment variable configures the client at runtime other than the development overrides below.
-A host that is not `http` or `https`, or that includes credentials, is ignored, and the client sends
-nothing.
-
-**Only released builds count.** `postHogEnvironment()` in `main/services/posthog-config.ts`
-decides, and only for an Electron main process (`process.type === 'browser'`); test suites run as
-plain Node and never connect, even when they stub `app.isPackaged`.
-
-| Run                                                                               | Environment         |
-| --------------------------------------------------------------------------------- | ------------------- |
-| Packaged build whose `dist/main/build-identity.json` has `official_release: true` | `production`        |
-| Any Electron run with `FLO_POSTHOG_DEV=1`                                         | `development`       |
-| Anything else: `npm run dev`, local `release:*` packages, CI and matrix packages  | none; no connection |
-
-`official_release` is written by `scripts/copy-runtime-assets.cjs` only when the build runs with
-`FLO_OFFICIAL_RELEASE=1`, which only the release and Mac App Store workflows set. Every event and
-the person carry `environment` and `release_channel` (`stable` or `beta`). In development,
-`FLO_POSTHOG_DEV_TOKEN` (and optionally `FLO_POSTHOG_DEV_HOST`) sends to a separate project
-instead of the release one. The client also sends nothing when `CI` is set, when
-`FLO_MATRIX_OFFLINE` is `1`, or when the e2e harness is running (`E2E_TASK_LOCAL_PORTS`).
-
-In the PostHog project, **Settings → Project → Filter out internal and test users** should exclude
-person property `environment` = `development` and the team's email domain, with **Enable this
-filter on all new insights** turned on.
-
-Every event passes through `scrubPostHogEvent` in `shared/posthog-scrub.ts`, in the main process
-(`posthog-node`) and in the renderer (`posthog-js`). It is an allowlist: an event name, property, or
-person property it does not list is dropped. Every event carries `app_version`, `platform`,
-`run_mode`, `install_source`, `environment`, and `release_channel`; `install_ref` is added at the
-`anonymous` and `full` levels, and `store_ref` at `full` only (see **Sharing levels** below).
-`process_type` names the process that failed: `main` for the main-process handlers, `api` for a
-local API 5xx, and `renderer` for the window (`kds` and `server-app` are allowed for later use).
-`$release_id` is kept when the SDK sends one. Release builds use `--release-mode symbol-set`, so
-chunk code carries no release id and PostHog binds an exception to its release through the symbol
-set uploaded for it.
-
-**Sharing levels** (`product_analytics_level`, read by `readProductAnalyticsLevel()` in
-`main/services/posthog-identity.ts`).
-
-| Level       | Distinct id          | Person properties                         | Links                                                                           |
-| ----------- | -------------------- | ----------------------------------------- | ------------------------------------------------------------------------------- |
-| `full`      | Account (`acct_`)    | Store email and store configuration       | `install_ref`, `store_ref`, `staff_ref`; the device is aliased into the account |
-| `anonymous` | Device (`inst_`)     | Store configuration only, never the email | `install_ref`, `staff_ref`                                                      |
-| `off`       | Per launch (`anon_`) | None                                      | None; only exceptions, when diagnostics transmission is on                      |
-
-`telemetry_enabled` set to anything but `true` means `off`. Otherwise a stored `full` is `full`,
-any other stored value is `anonymous`, and a store with no stored level is `anonymous` once
-`onboarding_completed` is `true` and `off` before setup. `PUT /api/settings/product-analytics`
-(`settings.manage`) stores the level and writes `telemetry_enabled` and `anonymous_data_consent`
-(`false` for `off`, `true` otherwise), so the anonymous collector follows the same choice.
-`product_analytics_level` is restore-protected like `telemetry_enabled`. The scrubber's
-`accountLinked` option is on only at `full`; below it the scrubber drops `$create_alias`, any event
-on an `acct_` id, and `email` and `store_ref` wherever they appear.
-
-Setup asks for the level with two equal options, "Link my email" (`full`) and "Keep it anonymous"
-(`anonymous`), plus "Don't share usage data" (`off`); none is preselected and setup cannot
-continue without one. A setup request without a level stores none. An onboarded store with
-telemetry on and no stored level, such as one upgraded from a release without PostHog, shares
-anonymously and shows `ProductAnalyticsDialog` once to users with `settings.manage`. The dialog
-opens outside POS and KDS, only when `readProductAnalyticsChoice()` reports `choice_pending` (a
-configured client that can send), and offers the same two options with the error-report switch.
-Closing it without an answer asks again on the next launch. Settings → Privacy offers all three
-levels.
-
-**Identities** (`main/services/posthog-identity.ts`). The collector keeps `telemetry_anon_id`;
-PostHog does not use it.
-
-| Id               | Value                                                                                                        | Lifetime                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| Account (person) | `acct_` + 16 hex of SHA-256 over the lower-cased store email                                                 | Same for every terminal and every reinstall that uses that email       |
-| Device           | `inst_` + 16 hex of SHA-256 over `posthog_install_seed`, a random UUID generated once and stored in settings | Same for the life of the database; a new database gets a new device id |
-| Per launch       | `anon_` + a random UUID                                                                                      | One app launch                                                         |
-
-At `full`, the account is the person once a store email exists. Main sends one `$create_alias`
-that folds the device into the account (`posthog_aliased` records the pair), so events the device
-sent at `anonymous` join the account. The first account key a database derives is kept in
-`posthog_account_ref`, so editing the store email does not split the person; a reinstall derives it
-again from the current email. At `anonymous`, main sets store configuration on the device person
-with a `$set` event and never derives the account key. Moving from `full` to `anonymous` stops new
-links; events already linked stay linked. At `off`, exceptions and diagnostic events use the per-launch id with person processing off
-(`options.process_person_profile` set to `false` in `posthog-node` and `$process_person_profile`
-set to `false` in `posthog-js`). Stopping cloud services or requesting cloud deletion
-turns telemetry off and rotates `telemetry_anon_id`, but `posthog_install_seed` does not rotate, so
-a later opt-in on the same database links to the same device again.
-
-Only the main process sets the person, on launch and when the level, email or store settings change.
-The renderer does not call `posthog.init` until main returns the id over `get-posthog-bootstrap`;
-init disables persistence and bootstraps that id, so the SDK cannot mint another one. Main checks
-consent and the id on every send (cached for up to 30 seconds and invalidated immediately when
-`settings` or `users` rows change via `getSettingsRevision()` or `invalidatePostHogConsentCache()`);
-the renderer re-reads both every 30 seconds and on focus and
-stamps the current id on each event, so a level change takes effect without a reload. When usage
-and diagnostics were both off at load, the same check starts PostHog once either is turned on, and
-the current screen is recorded then. At `off`, renderer events move to the per-launch id and the
-scrubber drops `install_ref`, `store_ref`, and `staff_ref`; below `full` it drops `store_ref`. Only the Electron main window loads PostHog; the Server App,
-KDS, and customer display do not.
-
-**Staff are dimensions, not persons.** Many staff share one terminal, and group analytics is a paid
-add-on, so a person is never a staff member. The renderer tags events with `staff_role` (the
-signed-in role) and `staff_ref` (the first 16 hex characters of SHA-256 over the distinct id and the
-user id), and drops both on logout; logout never changes the distinct id. One email shared by
-several branches is one account; terminals are told apart by `install_ref`. A database restored
-onto another terminal brings its seed, so both terminals share a device id.
-
-**Usage follows the sharing level.** At `anonymous` and `full`:
-
-- Person properties are store configuration (`country`, `currency`, `language`, `service_model`,
-  `kds_enabled`), plus the store email at `full`. The email is `settings.email`, the store email
-  cloud registration also sends, or the email of the earliest `users` row when that setting is
-  empty. No name is sent.
-- A usage event keeps only the properties in `POSTHOG_USAGE_PROPERTY_KEYS`; any other property is
-  dropped. `slowest_query` is the one free-text field: it must be a normalized statement (string,
-  number, and double-quoted literals replaced by `?`, comments removed, white space collapsed, 400
-  characters at most), and a value that still holds a literal or a `"` is dropped.
-- `app_launch` and `feature_used` mirror the collector events. `daily_ping` runs on the
-  collector's hourly check but does not depend on the collector: it is sent at most once every 24
-  hours (`posthog_last_daily_ping_at`) with counts for the last 24 hours (orders by type, including
-  `online`, cancelled orders, paid bills, staff who rang up an order) and totals (active staff,
-  products, tables, customers, printers, kitchen stations). `setup_completed` records the setup
-  profile, service model, and business type. `first_order_created` and `first_bill_paid` are sent
-  once per installation with `hours_since_setup`, read hourly from the database. A milestone older
-  than the first check on this installation (`posthog_milestones_since`), such as an upgraded
-  store's first order, carries `backfilled: true`. `api_slow_request` is sent for a local API
-  request that takes 200 ms or more only when the time spent in SQL (`db_ms`) is 200 ms or more, so
-  a request that is slow for another reason, such as a printer or the network, sends nothing. The
-  same route (method and route pattern) sends one event per hour per process; the requests folded
-  into that event are counted in `occurrences`. The properties are `http_method`, the route pattern
-  (`http_route`), `http_status`, `duration_ms`, `db_ms`, the statement count (`db_queries`),
-  `occurrences`, and the slowest statement (`slowest_query_ms`, `slowest_query`). Every such request
-  writes one `console.warn` line, whether or not telemetry is on.
-- The error-report card counts `diagnostics_prompt_shown` each time it appears and
-  `diagnostics_prompt_accepted` only after Send reports saves `diagnostics_consent` and
-  `diagnostics_transmission_enabled`, under the same usage consent as every other usage event. While
-  cloud deletion blocks consent (`cloud_deletion_blocked`), the prompt stays suppressed, `shown`
-  does not record or emit, and `accepted` returns `409` (`cloud_deletion_pending`). The device-side
-  counters, not these events, enforce the ask cap.
-- The renderer sends at most one `$pageview` per screen per staff member every 30 minutes
-  (`shared/posthog-screen-views.ts`); views inside the window are folded into the next pageview's
-  `repeat_views`. A screen is the route path with id-like segments removed, plus `settings_tab` on
-  Settings. No other query value, hash, or title is sent.
-
-At `off`, nothing is identified and no usage event or pageview is sent. Autocapture, heatmaps, dead clicks, performance events, session replay,
-surveys, and feature-flag requests are off. `disable_external_dependency_loading` stops the renderer
-SDK from loading remote scripts.
-
-GeoIP enrichment is on in both SDKs (`posthog-node` needs `disableGeoip: false`), so PostHog adds
-`$geoip_*` location properties from the store's public IP at ingestion. Whether the IP itself is
-stored follows the project's IP data capture setting.
-
-**Exceptions follow diagnostics transmission.** `isDiagnosticsTransmissionEnabled()` is the existing
-"Sending diagnostics automatically" check: `diagnostics_consent` is on unless it is the string
-`false`, and `diagnostics_transmission_enabled` must be the string `true`. A scrubbed exception is
-sent when that check is on, at every sharing level. When the check is off, the
-exception stays on the machine. The client itself is disabled only at `off` with diagnostics
-transmission also off. `sendAnonymousDiagnosticReport` is unchanged and still requires
-both checks.
-
-**Failures follow the same check.** Two diagnostics events leave PostHog's exception stream and
-follow transmission. `printer_failed` carries the failure class, connection type, job kind, release,
-OS, install source, and correlation id, plus the scrubbed error text, and never the queue name.
-`operation_failed` reuses each sealed v2 report queued in `store_diagnostics_outbox` (grouped by
-capture point, outcome, validated facts, release, and hour window, and split across report-count
-bounds or subsequent flushes): one event per sealed report, carrying `reason_code`, `operation`,
-`stage`, `outcome`, `classification`, `count`, `capture_point`, the report's `app_version` and
-`platform`, and the report's validated `facts`. It carries no correlation id and no free text, and
-a printer capture point (`fc.backend.printer.*`) is left out because `printer_failed` already covers
-it. The event uses `report_id` as its PostHog `uuid`, so a resend after a restart deduplicates to
-the same event. The report flush runs only while a diagnostics transport is set up (anonymous
-telemetry or a cloud account), so with neither there is no `operation_failed`.
-
-| Capture point                             | Source                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uncaughtException`, `unhandledRejection` | Main process handlers in `main/index.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `renderer-autocapture`                    | Unhandled errors and rejections in the main window (bundled `posthog-js` extension, always loaded; the scrubber drops them while diagnostics is off)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `react-error-boundary`                    | `reportRendererError`, called by the dashboard and global error boundaries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `api-5xx`                                 | A local API response with status 500 or higher: method, route pattern (mount prefix included, also for errors from the global handler, or `<unmatched>` when no route matched), and status. The error a route caught, or the global handler saw, gives its type and its stack frames, and its chained cause gives its type and frames too; the message is always the route pattern, never the error's own text, which can name a customer. A 5xx sent without one keeps the frames of the code that sent it. Requests under `/api/settings/cloud` are never reported, because they fail for every store without a cloud subscription. A 502 or 503 from `/api/products/fetch-url` is not reported either, because that route answers that way while offline. One exception per method, route, and status is sent per process per hour |
-
-An exception keeps its type, a redacted first line of the message, the mechanism, and stack frames
-with a project-relative file (`_next/static/...` for the packaged renderer), line, column, function
-name, and chunk id. The mechanism keeps `handled`, `synthetic`, `type`, the cause indexes
-`exception_id` and `parent_id`, and a short `source`. Message redaction replaces emails, URLs,
-quoted text, and digit runs. A chained `cause` is kept, scrubbed the same way, and a rejection
-reason that is a plain string becomes the message. Renderer exceptions also carry `$pathname` and
-`$current_url` as a route pattern: no host, no query, and an all-digit segment is `:id`. An error
-captured through `capturePostHogBoundaryError` whose failure came from axios also carries
-`http_method`, `http_route`, and `http_status`, because its frames are all inside
-`node_modules/axios`; `http_route` keeps only the first path segment followed by `/*`, because a
-call can put a customer name, phone number, or search term in the next one. Errors and rejections
-that `posthog-js` autocaptures are sent without those three fields; in the renderer only that
-boundary path adds them. Request
-params, query, body, digest, log tail, and any order or customer field are dropped. Release builds
-upload source maps when PostHog credentials are configured; see
-[PostHog release builds](../maintainers/releases.md#posthog-release-builds).
-
-**Offline behaviour.** Sends are best-effort. A failed send is dropped; there is no PostHog outbox,
-and a send does not sit on the path between an order and a paid bill. Shutdown waits at most
-`POSTHOG_SHUTDOWN_TIMEOUT_MS` (2 s) for pending events, so an unreachable host cannot hold up the
-database close.
-
-**Demo mode.** Not started.
+A WaveCafee-owned usage/diagnostics collector, its data contract, retention policy and consent
+journey must be implemented before any remote analytics or automatic diagnostic transmission is
+re-enabled. Local diagnostic records remain available for on-device support.
 
 ## Store-attributed diagnostics
 
@@ -421,15 +188,13 @@ delivery-gap counters remain visible locally and are retried as safe aggregate r
 available. Retries honor server `Retry-After` hints up to one hour. A report with an invalid or
 mismatched acknowledgment is retained as a visible permanent rejection.
 
-**Transmission gates.** Automatic delivery requires both `diagnostics_consent` and
-`diagnostics_transmission_enabled`. The one-time upgrade migration enables transmission for
-unconfigured legacy installs that already have users while preserving an explicit refusal; a fresh
-install keeps transmission off until the merchant opts in through Settings. A merchant can change the
-choice at any time through Settings. Consent changes synchronize with FloAdmin
-using an idempotent change ID, and remote opt-out takes precedence over startup initialization. Cloud
-deletion blocks all diagnostics delivery. With a configured signed cloud connection reports go to
-FloAdmin. Without one, they use the anonymous collector only when `telemetry_enabled` is also on;
-otherwise they remain local. Consent and transmission are separate from anonymous usage telemetry.
+**Transmission gates.** The database retains the consent and transmission settings for
+compatibility, but WaveCafee's production telemetry and FloAdmin cloud transports are disabled.
+Reports may remain queued in the local `store_diagnostics_outbox`; they are not delivered to
+FloAdmin, the anonymous Flo collector or PostHog. New installs keep
+`diagnostics_transmission_enabled=false`. Local capture and the capped `local_diagnostics` support
+view remain available on this computer. A WaveCafee-owned collector must define its own endpoint,
+consent, retention and deletion behaviour before delivery is added.
 
 The health endpoint's response contract is documented in the
 [API reference](../reference/api.md#diagnostics). Support tickets remain a separate user-initiated
@@ -554,44 +319,35 @@ uses and a reason the containing filesystem matters:
 
 **Demo mode.** Connecting, sending and the share link are refused.
 
-## FloAdmin cloud sync
+## WaveCafee cloud services
 
-Optional synchronisation with the FloAdmin back office, plus account deletion and recovery.
+WaveCafee does not register installations with FloAdmin or send café operations through the
+legacy FloAdmin POS API. The legacy `CloudSyncService` remains only for compatibility with
+existing code and tests; its network transport is disabled by default outside tests. An explicit
+`WAVECAFEE_ENABLE_FLOADMIN_CLOUD=1` override is required to enable it.
 
-**Enabled by** `cloud_sync_enabled`, which ships **on**: a fresh install writes it as `'1'`. Other
-flags in the same group are `cloud_reports_enabled` and `cloud_command_polling_enabled` (legacy
-`cloud_orders_enabled` rows on upgraded installs are ignored; marketplace integrations run through
-the [Ordering Gateway](../reference/gateway-protocol.md) instead of `/api/pos/events`).
+First-run setup does not ask for a Flo cloud URL and stores legacy cloud coordination, reporting,
+and command polling as disabled. The Cloud settings surface describes WaveCafee licensing and
+updates instead of offering FloAdmin registration.
 
-**Upgrade behaviour.** Migration 40, `v2_cloud_defaults_and_tax_toggle`, flips a store that had
-`cloud_sync_enabled` set to `'0'` back on, but only when the setting's `updated_at` still lacks a
-`T`. Seed-written SQLite timestamps have no `T`; an ISO timestamp means a merchant deliberately
-changed it. The discriminator is that timestamp shape, and the migration deletes the obsolete
-`cloud_pending_store_id` setting in the same step.
+The WaveCafee desktop has two cloud-facing product services:
 
-**Registration is zero-touch.** `start()` calls `maybeAutoRegister()` once at boot. The code states
-the contract directly: the v2 endpoint creates or finds the live store and returns a working API
-key immediately, so **there is no claim step, no pending state, and no human approval**. The
-`cloud_registration_status` values in use are `unregistered`, `registered`, `registration_failed`,
-`deletion_pending`, and `deleted`.
+- **Licensing:** `POST /api/v1/licenses/verify` at
+  `https://wavecafee-cloud.vercel.app`. The desktop sends only the random license ID and verifies
+  the returned Ed25519-signed token locally. Café orders, bills, inventory, customers and sales
+  records are not uploaded for license verification.
+- **Software updates:** electron-updater reads release metadata and assets from the GitHub
+  repository `axs-seahorse7/WaveCafee`. Release publishing remains controlled by the repository's
+  release workflow.
 
-**Payment outcomes stay local-authoritative.** Payment routes capture typed diagnostics only after
-the operation's outcome is known. A rollback is recorded as not applied; a notification failure
-after commit is recorded as applied. Captures are queued asynchronously, and delivery does not
-participate in the bill transaction or change its financial result.
+FloAdmin remote reporting, support-ticket delivery, cloud email recovery and remote commands are
+not available in WaveCafee until equivalent WaveCafee services are implemented. The legacy
+`telemetry.flopos.com` collector and PostHog transport are also disabled in WaveCafee builds;
+new installations default the analytics profile and telemetry transmission to off. No usage or
+automatic diagnostic payload is sent remotely until a WaveCafee-owned collection endpoint and
+consent contract are implemented. Local diagnostic records remain available on the café computer.
 
-**Offline behaviour.** `reload()` starts the signed support-ticket flusher when cloud sync is
-configured. The diagnostics flusher runs when consent and transmission are enabled and either a
-signed connection or permitted anonymous telemetry is available. It uses its own timer and does not
-require an API key for the anonymous path. A failure in one flusher does not stop the others.
-
-**Deletion and recovery.** A deletion request puts the store into `deletion_pending` or `deleted`.
-`isCloudDeletionBlocking()` reports whether the current status blocks normal cloud work, and while
-it does, `start()` returns without starting and queueing refuses with `queued: false`. Deletion
-clears `cloud_sync_outbox`, `support_ticket_outbox`, and `store_diagnostics_outbox` together, so a
-store that has asked for deletion is not holding queued payload for it.
-
-**Demo mode.** Not started, and account and sync changes are refused.
+Local order data, history, reports and backups remain on the café computer.
 
 ## FloConnect
 

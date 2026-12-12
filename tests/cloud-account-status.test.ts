@@ -42,7 +42,22 @@ const {
 } = require('./helpers/test-setup');
 const { withDatabaseMaintenanceLock, isDatabaseMaintenanceActive } = require('../main/db');
 const { settingsRoutes } = require('../main/routes/settings');
-const { cloudSync, CloudSyncService } = require('../main/services/cloud-sync');
+const {
+  cloudSync,
+  CloudSyncService,
+  isFloAdminCloudEnabled,
+} = require('../main/services/cloud-sync');
+
+assertEqual(
+  isFloAdminCloudEnabled({ NODE_ENV: 'production' }),
+  false,
+  'WaveCafee production builds do not enable the legacy FloAdmin cloud',
+);
+assertEqual(
+  isFloAdminCloudEnabled({ NODE_ENV: 'production', WAVECAFEE_ENABLE_FLOADMIN_CLOUD: '1' }),
+  true,
+  'the legacy FloAdmin cloud requires an explicit override outside tests',
+);
 
 function setSettings(entries: Record<string, string>) {
   const db = getDatabase();

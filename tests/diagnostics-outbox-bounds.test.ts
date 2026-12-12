@@ -21,14 +21,17 @@ const path = require('path');
 const crypto = require('crypto');
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-diagnostics-bounds-'));
 const originalFetch = globalThis.fetch;
-const priorTelemetryDev = process.env.FLO_TELEMETRY_DEV;
+const priorTelemetryDev = process.env.WAVECAFEE_TEST_TELEMETRY;
 const priorOffline = process.env.FLO_MATRIX_OFFLINE;
+const priorCi = process.env.CI;
 
 function restoreEnv(): void {
-  if (priorTelemetryDev === undefined) delete process.env.FLO_TELEMETRY_DEV;
-  else process.env.FLO_TELEMETRY_DEV = priorTelemetryDev;
+  if (priorTelemetryDev === undefined) delete process.env.WAVECAFEE_TEST_TELEMETRY;
+  else process.env.WAVECAFEE_TEST_TELEMETRY = priorTelemetryDev;
   if (priorOffline === undefined) delete process.env.FLO_MATRIX_OFFLINE;
   else process.env.FLO_MATRIX_OFFLINE = priorOffline;
+  if (priorCi === undefined) delete process.env.CI;
+  else process.env.CI = priorCi;
 }
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron') {
@@ -106,7 +109,9 @@ const settle = async (predicate: () => boolean, timeoutMs = 5000) => {
 };
 
 async function main() {
-  process.env.FLO_TELEMETRY_DEV = '1';
+  process.env.NODE_ENV = 'test';
+  delete process.env.CI;
+  process.env.WAVECAFEE_TEST_TELEMETRY = '1';
   process.env.FLO_MATRIX_OFFLINE = '1';
   console.log('Diagnostics Bounds Tests');
   console.log('='.repeat(56));
@@ -1112,6 +1117,17 @@ async function main() {
   closeDatabase();
   db = initTestDb();
   assertEqualOrThrow(
+    (
+      db
+        .prepare(
+          "SELECT COUNT(*) AS count FROM store_diagnostics_outbox WHERE event_id = 'legacy-source-probe'",
+        )
+        .get() as { count: number }
+    ).count,
+    0,
+    'legacy queued diagnostics are discarded when leaving the Flo cloud adapter',
+  );
+  assertEqualOrThrow(
     readSetting(db, 'diagnostics_transmission_enabled'),
     'true',
     'an unproven legacy false is enabled on upgrade',
@@ -1167,29 +1183,16 @@ async function main() {
   }) as unknown as typeof fetch;
   delete process.env.FLO_MATRIX_OFFLINE;
   await cloudSync.setDiagnosticsConsent(true);
-  assertOrThrow(
-    await settle(
-      () =>
-        (
-          db
-            .prepare(
-              "SELECT permanent_failure FROM store_diagnostics_outbox WHERE event_id = 'legacy-source-probe'",
-            )
-            .get() as { permanent_failure: number } | undefined
-        )?.permanent_failure === 1,
-    ),
-    'the opt-in flush retains an unsafe legacy row locally with a visible gap',
-  );
-  assertOrThrow(
-    await settle(() => {
-      const row = db
+  assertEqualOrThrow(
+    (
+      db
         .prepare(
-          "SELECT status FROM store_diagnostics_outbox WHERE event_id = 'legacy-source-probe'",
+          "SELECT COUNT(*) AS count FROM store_diagnostics_outbox WHERE event_id = 'legacy-source-probe'",
         )
-        .get() as { status: string } | undefined;
-      return row?.status === 'failed';
-    }),
-    'the legacy report remains in the local queue with a retained delivery state',
+        .get() as { count: number }
+    ).count,
+    0,
+    'the discarded legacy report is never reintroduced by anonymous opt-in',
   );
   assertEqualOrThrow(
     anonymousBodies.length,
