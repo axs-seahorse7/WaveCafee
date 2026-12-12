@@ -1117,6 +1117,17 @@ async function main() {
   closeDatabase();
   db = initTestDb();
   assertEqualOrThrow(
+    (
+      db
+        .prepare(
+          "SELECT COUNT(*) AS count FROM store_diagnostics_outbox WHERE event_id = 'legacy-source-probe'",
+        )
+        .get() as { count: number }
+    ).count,
+    0,
+    'legacy queued diagnostics are discarded when leaving the Flo cloud adapter',
+  );
+  assertEqualOrThrow(
     readSetting(db, 'diagnostics_transmission_enabled'),
     'true',
     'an unproven legacy false is enabled on upgrade',
@@ -1172,29 +1183,16 @@ async function main() {
   }) as unknown as typeof fetch;
   delete process.env.FLO_MATRIX_OFFLINE;
   await cloudSync.setDiagnosticsConsent(true);
-  assertOrThrow(
-    await settle(
-      () =>
-        (
-          db
-            .prepare(
-              "SELECT permanent_failure FROM store_diagnostics_outbox WHERE event_id = 'legacy-source-probe'",
-            )
-            .get() as { permanent_failure: number } | undefined
-        )?.permanent_failure === 1,
-    ),
-    'the opt-in flush retains an unsafe legacy row locally with a visible gap',
-  );
-  assertOrThrow(
-    await settle(() => {
-      const row = db
+  assertEqualOrThrow(
+    (
+      db
         .prepare(
-          "SELECT status FROM store_diagnostics_outbox WHERE event_id = 'legacy-source-probe'",
+          "SELECT COUNT(*) AS count FROM store_diagnostics_outbox WHERE event_id = 'legacy-source-probe'",
         )
-        .get() as { status: string } | undefined;
-      return row?.status === 'failed';
-    }),
-    'the legacy report remains in the local queue with a retained delivery state',
+        .get() as { count: number }
+    ).count,
+    0,
+    'the discarded legacy report is never reintroduced by anonymous opt-in',
   );
   assertEqualOrThrow(
     anonymousBodies.length,
