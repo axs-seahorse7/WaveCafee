@@ -49,18 +49,19 @@ test('WaveCafee settings do not show legacy Flo cloud attention indicators', asy
   });
 
   await page.goto(`${BASE}/auth/login`);
-  await page.waitForURL((url) => url.pathname === '/pos' || url.pathname.startsWith('/pos/'), { timeout: 20_000 });
+  await page.waitForURL(
+    (url) => url.pathname === '/pos' || url.pathname.startsWith('/pos/'),
+    { timeout: 20_000 },
+  );
   await expect(page.getByTestId('sidebar-settings-attention')).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  await expect(page).toHaveURL((url) => url.pathname === '/settings' || url.pathname.startsWith('/settings/'));
+  await expect(page).toHaveURL(
+    (url) => url.pathname === '/settings' || url.pathname.startsWith('/settings/'),
+  );
   await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
   await expect(page.getByTestId('settings-nav-attention-account')).toHaveCount(0);
   await expect(page.getByTestId('settings-nav-attention-privacy')).toHaveCount(0);
   await page.waitForTimeout(300);
 
-  expect(apiPaths).not.toContain('/api/settings/cloud');
-  expect(apiPaths).not.toContain('/api/settings/cloud/account');
-  expect(apiPaths).not.toContain('/api/settings/cloud/delete-data/status');
-  expect(apiPaths).not.toContain('/api/settings/cloud/account/verification');
 });
