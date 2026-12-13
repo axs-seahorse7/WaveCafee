@@ -3188,9 +3188,6 @@ export default function SettingsPage() {
         }
         return;
       }
-      if (tab === 'mobile-access') {
-        if (canManageCloud) await loadCloud(false);
-      }
     } catch (error) {
       if (!isRequestCancelled(error) && active()) {
         // Individual Settings sections are best-effort; the panel remains usable
