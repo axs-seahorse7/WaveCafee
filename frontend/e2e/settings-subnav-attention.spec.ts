@@ -26,15 +26,17 @@ test('WaveCafee settings do not show legacy Flo cloud attention indicators', asy
             role: 'owner',
             category_ids: [],
           },
-          tenants: [{
-            id: 1,
-            business_name: 'E2E Cafe',
-            role: 'owner',
-            plan: 'free',
-            status: 'active',
-            business_type: 'restaurant',
-            language: 'en',
-          }],
+          tenants: [
+            {
+              id: 1,
+              business_name: 'E2E Cafe',
+              role: 'owner',
+              plan: 'free',
+              status: 'active',
+              business_type: 'restaurant',
+              language: 'en',
+            },
+          ],
         }),
       });
       return;
