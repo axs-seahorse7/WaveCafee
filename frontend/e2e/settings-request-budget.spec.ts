@@ -121,7 +121,6 @@ test('Store Settings does not hydrate inactive tabs', async ({ page }) => {
 
   expect(inactiveTabRequests).toEqual([]);
   expect(apiPaths.filter((path) => path === '/api/settings/business')).toHaveLength(1);
-
 });
 
 test('About hydrates More Apps only when activated', async ({ page }) => {
@@ -157,7 +156,9 @@ test('Mobile Access shows WaveCafee Cloud without legacy Flo services', async ({
   await page.goto(`${BASE}/settings?tab=mobile-access`);
   await expect(page.getByRole('heading', { name: 'WaveCafee Cloud', exact: true })).toBeVisible();
   await expect(page.getByText(/subscription activation and license verification/i)).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open license status', exact: true })).toHaveAttribute('href', '/license');
+  await expect(
+    page.getByRole('link', { name: 'Open license status', exact: true }),
+  ).toHaveAttribute('href', '/license/');
   await page.waitForTimeout(300);
 
   expect(apiPaths).not.toContain('/api/settings/cloud');
