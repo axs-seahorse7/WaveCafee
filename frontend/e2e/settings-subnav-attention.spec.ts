@@ -6,12 +6,6 @@ test('WaveCafee settings do not show legacy Flo cloud attention indicators', asy
     localStorage.setItem('token', 'wavecafee-settings-attention-token');
   });
 
-  const apiPaths: string[] = [];
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname;
-    if (path.startsWith('/api/')) apiPaths.push(path);
-  });
-
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/auth/me') {
