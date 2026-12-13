@@ -9,6 +9,7 @@ on:
       - "frontend/src/app/(dashboard)/settings/page.tsx"
       - "frontend/src/app/setup/page.tsx"
       - "frontend/src/components/layout/Sidebar.tsx"
+      - ".github/workflows/format-changed-frontend-files.yml"
 
 permissions:
   contents: write
