@@ -2604,101 +2604,13 @@ export default function SettingsPage() {
       }
     };
 
-    const loadCloud = async (required = false) => {
-      const cloudSettingsAtHydrationStart = { ...cloudSettingsRef.current };
-      const tenantId = tenantIdAtHydrationStart;
-      if (cloudHydrationTenant.current !== tenantId) {
-        cloudHydrationTenant.current = tenantId;
-        cloudHydrationGeneration.current += 1;
-        cloudHydrated.current = false;
-        cloudHydrationSucceeded.current = false;
-        cloudHydrationPromise.current = null;
-        cloudRegistrationStatus.current = 'unregistered';
-        setCloudPrivacyHydrated(false);
-      }
-      const loadGeneration = cloudHydrationGeneration.current;
-      try {
-        if (cloudHydrated.current) {
-          if (required && !cloudHydrationSucceeded.current && active())
-            throw new Error('Cloud hydration failed');
-        } else {
-          if (cloudHydrationPromise.current) {
-            try {
-              await cloudHydrationPromise.current;
-            } catch (error) {
-              if (cloudHydrationGeneration.current !== loadGeneration || !active()) return;
-              if (!isRequestCancelled(error)) throw error;
-            }
-          }
-          if (cloudHydrationGeneration.current !== loadGeneration || !active()) {
-            return;
-          }
-          if (cloudHydrated.current) {
-            if (required && !cloudHydrationSucceeded.current && active())
-              throw new Error('Cloud hydration failed');
-          } else {
-            const requestGeneration = cloudHydrationGeneration.current;
-            const promise = (async () => {
-              const { data } = await get('/settings/cloud');
-              if (!active()) {
-                if (cloudHydrationGeneration.current === requestGeneration) {
-                  cloudHydrationPromise.current = null;
-                }
-                return;
-              }
-              if (cloudHydrationGeneration.current !== requestGeneration) return;
-              const settings = {
-                cloud_api_key: data.cloud_api_key || '',
-                cloud_store_id: data.cloud_store_id || '',
-                cloud_sync_enabled: !!data.cloud_sync_enabled,
-                cloud_last_sync: data.cloud_last_sync || null,
-              };
-              cloudRegistrationStatus.current = data.cloud_registration_status || 'unregistered';
-              const mergedCloudSettings = mergeHydratedValues(
-                cloudSettingsRef.current,
-                cloudSettingsAtHydrationStart,
-                settings,
-                hydrationTouchSnapshot,
-              );
-              setCloudSettings(mergedCloudSettings);
-              setSavedCloudSettings(settings);
-              const nextCloudStatus = {
-                cloud_registration_status: data.cloud_registration_status || 'unregistered',
-                cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
-                cloud_connected: !!data.cloud_connected,
-                cloud_last_heartbeat: data.cloud_last_heartbeat || null,
-                cloud_last_error: data.cloud_last_error || null,
-                cloud_deletion_status: data.cloud_deletion_status || '',
-              };
-              setCloudStatus(nextCloudStatus);
-              if (isOwnerForTenant(tenantId)) {
-                syncCloudAttentionStatus(tenantId, nextCloudStatus);
-              }
-              cloudHydrationSucceeded.current = true;
-              cloudHydrated.current = true;
-            })();
-            cloudHydrationPromise.current = promise;
-            try {
-              await promise;
-            } catch (error) {
-              if (cloudHydrationPromise.current === promise && isRequestCancelled(error)) {
-                cloudHydrationPromise.current = null;
-              }
-              throw error;
-            }
-          }
-        }
-      } catch (error) {
-        if (!active() || isRequestCancelled(error) || required) throw error;
-        cloudHydrationSucceeded.current = false;
-        cloudHydrated.current = true;
-        cloudRegistrationStatus.current = 'unregistered';
-        setCloudStatus((previous) => ({
-          ...previous,
-          cloud_registration_status: 'unregistered',
-          cloud_connected: false,
-        }));
-      }
+    const loadCloud = async (_required = false) => {
+      // WaveCafee no longer hydrates or contacts the retired Flo cloud service.
+      cloudHydrationSucceeded.current = true;
+      cloudHydrated.current = true;
+      cloudRegistrationStatus.current = 'unregistered';
+      setCloudStatus(INITIAL_CLOUD_STATUS);
+      setCloudPrivacyHydrated(false);
     };
 
     const loadPrinting = async (
