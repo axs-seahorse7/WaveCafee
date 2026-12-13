@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 
-test('WaveCafee settings do not show legacy Flo cloud attention indicators', async ({ page }) => {
+test(
+  'WaveCafee settings do not show legacy Flo cloud attention indicators',
+  async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'wavecafee-settings-attention-token');
   });
@@ -57,4 +59,5 @@ test('WaveCafee settings do not show legacy Flo cloud attention indicators', asy
   await expect(page.getByTestId('settings-nav-attention-account')).toHaveCount(0);
   await expect(page.getByTestId('settings-nav-attention-privacy')).toHaveCount(0);
   await page.waitForTimeout(300);
-});
+  },
+);
