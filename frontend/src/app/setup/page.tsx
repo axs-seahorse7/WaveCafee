@@ -19,6 +19,8 @@ import {
   KeyRound,
   Search,
   Sparkles,
+  Store,
+  UserRound,
   UtensilsCrossed,
   Eye,
   EyeOff,
@@ -93,6 +95,7 @@ function hasSuspectEmailDomain(email: string): boolean {
 
 export default function SetupPage() {
   const { logout } = useAuthStore();
+  const [entryView, setEntryView] = useState<'welcome' | 'existing' | 'setup'>('welcome');
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -378,11 +381,78 @@ export default function SetupPage() {
       : /Mac|iPhone|iPad/i.test(typeof navigator !== 'undefined' ? navigator.platform || '' : ''));
   const restoreShortcutLabel = isMacPlatform ? '⌘⇧R' : 'Ctrl+Shift+R';
 
+  if (entryView !== 'setup') {
+    return (
+      <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-muted px-4 py-10">
+        <div className="w-full max-w-md space-y-8">
+          <header className="text-center space-y-4">
+            <div className="mx-auto w-52 overflow-hidden rounded-3xl bg-white p-3 shadow-sm ring-1 ring-black/5">
+              <img src="/images/wavecafee-full.png" alt="WaveCafee" className="block h-auto w-full" width={2000} height={2000} fetchPriority="high" />
+            </div>
+            <div className="space-y-2">
+              <h1 className="text-2xl font-bold tracking-tight">
+                {entryView === 'welcome' ? 'Welcome to WaveCafee' : 'Welcome back'}
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                {entryView === 'welcome' ? 'Choose how you want to get started.' : 'Existing account access will be available in the next setup step.'}
+              </p>
+            </div>
+          </header>
+
+          {entryView === 'welcome' ? (
+            <div className="space-y-3">
+              <button type="button" onClick={() => setEntryView('setup')} className="group flex w-full items-center gap-4 rounded-2xl border border-primary/30 bg-card p-5 text-left shadow-sm transition-all hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="h-6 w-6" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">New Registration</span>
+                  <span className="mt-1 block text-sm text-muted-foreground">Set up WaveCafee for your café.</span>
+                </span>
+                <ArrowRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 rtl-flip" />
+              </button>
+              <button type="button" onClick={() => setEntryView('existing')} className="group flex w-full items-center gap-4 rounded-2xl border border-border bg-card p-5 text-left transition-all hover:border-primary/50 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground"><UserRound className="h-6 w-6" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">Existing User</span>
+                  <span className="mt-1 block text-sm text-muted-foreground">Access a café already registered with WaveCafee.</span>
+                </span>
+                <ArrowRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 rtl-flip" />
+              </button>
+            </div>
+          ) : (
+            <Card>
+              <CardContent className="space-y-4 p-6 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-muted"><UserRound className="h-6 w-6 text-muted-foreground" /></div>
+                <div className="space-y-1">
+                  <h2 className="font-semibold">Existing User</h2>
+                  <p className="text-sm text-muted-foreground">The owner sign-in, email verification, and café recovery flow is not connected yet. Your existing local data remains untouched.</p>
+                </div>
+                <Button type="button" variant="outline" className="w-full" onClick={() => setEntryView('welcome')}><ArrowLeft className="me-2 h-4 w-4 rtl-flip" />Back</Button>
+              </CardContent>
+            </Card>
+          )}
+
+          <div data-testid="setup-restore-backup-callout" className="flex flex-col gap-3 rounded-xl border border-border bg-card/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10"><Database className="h-4 w-4 text-primary" /></div>
+              <div className="min-w-0 text-left">
+                <p className="text-sm font-semibold text-foreground">Restore from Local Backup</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Recover data from a backup file on this computer.</p>
+              </div>
+            </div>
+            <Button type="button" variant="outline" size="sm" disabled={loading} data-testid="setup-restore-backup-button" onClick={() => void handleRestoreBackup()} className="shrink-0">Restore</Button>
+          </div>
+          <p className="text-center text-xs text-muted-foreground">Offline-first café management software</p>
+        </div>
+        {ConfirmDialog}
+      </main>
+    );
+  }
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted px-4 py-12">
       <div className="w-full max-w-2xl">
         <div className="text-center mb-8">
-          <img src="/logo.svg" alt="Flo" width={72} height={72} className="mx-auto mb-4" />
+          <div className="mx-auto mb-4 w-36 overflow-hidden rounded-2xl bg-white p-2 shadow-sm ring-1 ring-black/5"><img src="/images/wavecafee-full.png" alt="WaveCafee" width={2000} height={2000} className="block h-auto w-full" /></div>
           <h1 className="text-3xl font-bold">{t('welcome')}</h1>
           <p className="text-muted-foreground mt-2">{t('tagline')}</p>
         </div>
