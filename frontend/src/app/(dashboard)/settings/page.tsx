@@ -2604,7 +2604,7 @@ export default function SettingsPage() {
       }
     };
 
-    const loadCloud = async (_required = false) => {
+    const _loadCloud = async (_required = false) => {
       // WaveCafee no longer hydrates or contacts the retired Flo cloud service.
       cloudHydrationSucceeded.current = true;
       cloudHydrated.current = true;
