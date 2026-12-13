@@ -1,8 +1,8 @@
 /** PostHog project configuration. Without a token the client sends nothing. */
 
-import { isOfflineMode } from './offline-mode';
 import { getSettingValue } from '../db';
-import { isOfficialReleaseBuild, readBuildPostHogSettings } from './build-identity';
+import { readBuildPostHogSettings } from './build-identity';
+import { isOfflineMode } from './offline-mode';
 
 export const POSTHOG_PROJECT_TOKEN_SETTING = 'posthog_project_token';
 export const POSTHOG_HOST_SETTING = 'posthog_host';
@@ -33,18 +33,24 @@ export function parsePostHogConfig(token: string, host: string): PostHogConfig |
 export type PostHogEnvironment = 'production' | 'development';
 
 /**
- * `production` for release builds, `development` with FLO_POSTHOG_DEV=1, else null (no connection).
- * Test suites run as plain Node, so they never connect even with a stubbed isPackaged.
+ * PostHog is a legacy Flo collector. WaveCafee has no owned analytics endpoint,
+ * so production builds remain disconnected. Tests may opt in to a mocked client
+ * only under NODE_ENV=test.
  */
 export function postHogEnvironment(): PostHogEnvironment | null {
-  if (process.env.CI) return null;
-  if (isOfflineMode()) return null;
-  if (process.env.E2E_TASK_LOCAL_PORTS) return null;
-  if (process.env.NODE_ENV === 'test') return null;
-  if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1') return null;
-  if ((process as NodeJS.Process & { type?: string }).type !== 'browser') return null;
-  if (process.env.FLO_POSTHOG_DEV === '1') return 'development';
-  return isOfficialReleaseBuild() ? 'production' : null;
+  if (
+    isOfflineMode() ||
+    Boolean(process.env.CI) ||
+    process.env.FLO_MATRIX_OFFLINE === '1' ||
+    Boolean(process.env.E2E_TASK_LOCAL_PORTS) ||
+    process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1'
+  ) {
+    return null;
+  }
+  if (process.env.NODE_ENV === 'test' && process.env.WAVECAFEE_TEST_POSTHOG === '1') {
+    return 'development';
+  }
+  return null;
 }
 
 export function postHogNetworkSuppressed(): boolean {
@@ -52,17 +58,17 @@ export function postHogNetworkSuppressed(): boolean {
 }
 
 /**
- * Token and host: FLO_POSTHOG_DEV_* in development, then the settings row, then
- * build-identity.json; the host defaults to EU Cloud.
+ * Token and host: WaveCafee test-only overrides, then settings, then build-identity.json.
+ * The host defaults to EU Cloud.
  */
 export function readPostHogConfig(): PostHogConfig | null {
   try {
     const build = readBuildPostHogSettings();
     const host =
       getSettingValue(POSTHOG_HOST_SETTING)?.trim() || build.host || DEFAULT_POSTHOG_HOST;
-    const devToken = process.env.FLO_POSTHOG_DEV_TOKEN?.trim();
+    const devToken = process.env.WAVECAFEE_TEST_POSTHOG_TOKEN?.trim();
     if (devToken && postHogEnvironment() === 'development') {
-      return parsePostHogConfig(devToken, process.env.FLO_POSTHOG_DEV_HOST?.trim() || host);
+      return parsePostHogConfig(devToken, process.env.WAVECAFEE_TEST_POSTHOG_HOST?.trim() || host);
     }
     const token = getSettingValue(POSTHOG_PROJECT_TOKEN_SETTING)?.trim() || build.token || '';
     return parsePostHogConfig(token, host);

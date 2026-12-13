@@ -43,6 +43,7 @@ import {
 import { computeTaxPackUpdates, fetchRemoteTaxPackCatalog } from './tax-packs/catalog';
 import { startServer, stopServer, getLocalIP, isServerRunning, getServerPort } from './server';
 import { cloudSync } from './services/cloud-sync';
+import { registerWaveCafeeInstallation } from './services/wavecafee-registration';
 import { isOfflineMode, onOfflineModeEnabled } from './services/offline-mode';
 import { startLicenseService, stopLicenseService } from './services/licensing';
 import { telemetry } from './services/telemetry';
@@ -1681,6 +1682,7 @@ async function initialize(): Promise<void> {
       // Demo mode has nothing to synchronise, report or upload.
       if (!isDemoMode()) {
         cloudSync.start();
+        void registerWaveCafeeInstallation();
         telemetry.start();
         startPostHog();
         startCloudBackup();

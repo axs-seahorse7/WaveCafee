@@ -75,8 +75,9 @@ function latestEvent() {
 }
 
 async function mainTest(): Promise<void> {
+  process.env.NODE_ENV = 'test';
   delete process.env.CI;
-  process.env.FLO_POSTHOG_DEV = '1';
+  process.env.WAVECAFEE_TEST_POSTHOG = '1';
   Object.defineProperty(process, 'type', { value: 'browser', configurable: true });
   initDatabase();
   setSetting('posthog_host', 'https://us.i.posthog.com');

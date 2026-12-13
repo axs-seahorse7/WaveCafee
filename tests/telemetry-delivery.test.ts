@@ -24,7 +24,9 @@ const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
 const { telemetry, sendEvent, TELEMETRY_URL } = require('../main/services/telemetry');
 
 async function main() {
-  process.env.FLO_TELEMETRY_DEV = '1';
+  process.env.NODE_ENV = 'test';
+  delete process.env.CI;
+  process.env.WAVECAFEE_TEST_TELEMETRY = '1';
   initDatabase();
   const db = getDatabase();
   const set = db.prepare(`
@@ -183,7 +185,7 @@ async function main() {
 
     console.log('✅ Telemetry delivery contract checks passed');
   } finally {
-    delete process.env.FLO_TELEMETRY_DEV;
+    delete process.env.WAVECAFEE_TEST_TELEMETRY;
     globalThis.fetch = originalFetch;
     closeDatabase();
     fs.rmSync(testDir, { recursive: true, force: true });

@@ -250,8 +250,8 @@ function main() {
   const db = getDatabase();
   assert.equal(
     db.prepare("SELECT value FROM settings WHERE key = 'cloud_sync_enabled'").get().value,
-    '1',
-    'seed-written cloud sync defaults are flipped on during upgrade',
+    '0',
+    'legacy Flo cloud sync remains disabled after upgrade',
   );
   assert.equal(
     db.prepare("SELECT COUNT(*) AS count FROM settings WHERE key = 'cloud_pending_store_id'").get()
@@ -262,7 +262,7 @@ function main() {
   assert.equal(
     db.prepare("SELECT value FROM settings WHERE key = 'cloud_orders_enabled'").get().value,
     '0',
-    'explicitly edited settings remain unchanged during upgrade',
+    'legacy Flo order sync remains disabled during upgrade',
   );
   assert.equal(
     db.prepare("SELECT value FROM settings WHERE key = 'taxes_enabled'").get().value,
@@ -278,7 +278,7 @@ function main() {
     'support ticket outbox exists after upgrade',
   );
   console.log(
-    '   ✓ v40/v41 preserves deliberate settings, flips untouched cloud sync, and creates the support outbox',
+    '   ✓ v40/v41 upgrade preserves local settings, disables legacy cloud sync, and creates the support outbox',
   );
   const ideal = buildIdealSchemaDb();
   const latestSchemaVersion = ideal.pragma('user_version', { simple: true }) as number;

@@ -14,8 +14,8 @@ import {
   upsertTelemetryLastPing,
 } from '../db';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
-import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
 import { getBuildIdentity } from './build-identity';
+import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
 import { getOfflineModeAbortSignal, isOfflineMode, onOfflineModeEnabled } from './offline-mode';
 import { postHogNetworkSuppressed } from './posthog-config';
 
@@ -135,33 +135,21 @@ export function getInstallSource(): InstallSource {
   return linuxPackageFormat();
 }
 
+/**
+ * The legacy Flo telemetry collector is disconnected in WaveCafee builds.
+ * Test suites may opt in to a mocked collector only under NODE_ENV=test.
+ */
 export function isTelemetrySuppressed(): boolean {
-  if (isOfflineMode()) return true;
   if (
+    isOfflineMode() ||
+    Boolean(process.env.CI) ||
     process.env.FLO_MATRIX_OFFLINE === '1' ||
     Boolean(process.env.E2E_TASK_LOCAL_PORTS) ||
     process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1'
   ) {
     return true;
   }
-  if (process.env.FLO_TELEMETRY_DEV === '1') {
-    return false;
-  }
-  if (process.env.NODE_ENV === 'test' || Boolean(process.env.CI)) {
-    return true;
-  }
-  const version = electronApp()?.getVersion?.() ?? '0.0.0';
-  if (
-    version === '1.0.0-test' ||
-    version === 'test' ||
-    version === 'e2e' ||
-    /(?:^|[-.])(?:test|e2e)(?:[-.]|$)/i.test(version)
-  ) {
-    return true;
-  }
-  const isDev = !electronApp()?.isPackaged || getBuildIdentity() === 'dev';
-  if (isDev) return true;
-  return false;
+  return process.env.NODE_ENV !== 'test' || process.env.WAVECAFEE_TEST_TELEMETRY !== '1';
 }
 
 function matrixOffline(): boolean {

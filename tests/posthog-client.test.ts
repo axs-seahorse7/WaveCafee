@@ -266,6 +266,7 @@ function latest() {
 }
 
 async function main() {
+  process.env.NODE_ENV = 'test';
   delete process.env.CI;
   delete process.env.FLO_MATRIX_OFFLINE;
   delete process.env.E2E_TASK_LOCAL_PORTS;
@@ -1025,7 +1026,7 @@ async function main() {
   assert.equal(resolveOfficialRelease({ schema_version: 1, official_release: true }, false), false);
   assert.equal(resolveOfficialRelease({ schema_version: 1, build_id: 'abc' }, true), false);
   assert.equal(resolveOfficialRelease({ official_release: 'true' }, true), false);
-  process.env.FLO_POSTHOG_DEV = '1';
+  process.env.WAVECAFEE_TEST_POSTHOG = '1';
   assert.equal(readSuperProperties().environment, 'development');
 
   const suppressed: Array<[string, () => void]> = [
@@ -1689,13 +1690,13 @@ async function main() {
   syncPostHogIdentity();
   assert.equal('email' in (latest().events.at(-1).properties?.$set as object), false);
 
-  process.env.FLO_POSTHOG_DEV_TOKEN = 'phc_dev_project';
+  process.env.WAVECAFEE_TEST_POSTHOG_TOKEN = 'phc_dev_project';
   assert.equal(readPostHogConfig().token, 'phc_dev_project', 'development can use its own project');
-  delete process.env.FLO_POSTHOG_DEV;
+  delete process.env.WAVECAFEE_TEST_POSTHOG;
   assert.notEqual(readPostHogConfig()?.token, 'phc_dev_project', 'the dev token is dev-only');
   assert.equal(readPostHogBootstrap().enabled, false, 'outside development nothing connects');
-  process.env.FLO_POSTHOG_DEV = '1';
-  delete process.env.FLO_POSTHOG_DEV_TOKEN;
+  process.env.WAVECAFEE_TEST_POSTHOG = '1';
+  delete process.env.WAVECAFEE_TEST_POSTHOG_TOKEN;
 
   const csp = buildCspHeader({ get: () => 'localhost:3001' });
   assert.equal(
@@ -1731,8 +1732,8 @@ main()
     delete process.env.POSTHOG_PROJECT_TOKEN;
     delete process.env.POSTHOG_HOST;
     restorePostHogNetworkEnv();
-    delete process.env.FLO_POSTHOG_DEV;
-    delete process.env.FLO_POSTHOG_DEV_TOKEN;
+    delete process.env.WAVECAFEE_TEST_POSTHOG;
+    delete process.env.WAVECAFEE_TEST_POSTHOG_TOKEN;
     try {
       closeDatabase();
     } catch {
