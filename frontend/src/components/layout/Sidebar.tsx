@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -36,10 +36,6 @@ import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
 import { useChannelOrderStore } from '@/store/channel-orders';
-import {
-  CLOUD_ACCOUNT_STATUS_CHANGED_EVENT,
-  useCloudAttentionStore,
-} from '@/store/cloud-attention';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { getLandingPage } from '@/components/layout/AuthGuard';
 import api from '@/lib/api';
@@ -190,16 +186,6 @@ export default function AppSidebar() {
   const tPos = useTranslations('pos');
   const tCommon = useTranslations('common');
   const { confirm, ConfirmDialog } = useConfirm();
-  const canManageCloudAccount = tenantCan(currentTenant, 'cloud.account.manage');
-  const cloudAttentionTenantId = useCloudAttentionStore((s) => s.tenantId);
-  const cloudNeedsAttention = useCloudAttentionStore((s) => s.anyNeedsAttention);
-  const refreshCloudAttention = useCloudAttentionStore((s) => s.refreshForTenant);
-  const settingsNeedsAttention =
-    canManageCloudAccount &&
-    currentTenant?.id != null &&
-    cloudAttentionTenantId === currentTenant.id &&
-    cloudNeedsAttention;
-  const settingsAttentionDescId = useId();
   const [credentialsOpen, setCredentialsOpen] = useState(false);
   const [accentOpen, setAccentOpen] = useState(false);
   const closeMobile = () => {
@@ -285,18 +271,6 @@ export default function AppSidebar() {
     }
   }, [currentTenant, setKdsEnabled, setWhatsappEnabled]);
 
-  useEffect(() => {
-    void refreshCloudAttention(currentTenant);
-    if (!canManageCloudAccount) return;
-    const handleStatusChanged = () => {
-      void refreshCloudAttention(currentTenant, { force: true });
-    };
-    window.addEventListener(CLOUD_ACCOUNT_STATUS_CHANGED_EVENT, handleStatusChanged);
-    return () => {
-      window.removeEventListener(CLOUD_ACCOUNT_STATUS_CHANGED_EVENT, handleStatusChanged);
-    };
-  }, [canManageCloudAccount, currentTenant, refreshCloudAttention]);
-
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -334,21 +308,9 @@ export default function AppSidebar() {
                           href={item.href}
                           data-tour={`nav-${item.href.slice(1).replace(/[?=&/]+/g, '-')}`}
                           onClick={closeMobile}
-                          aria-describedby={
-                            item.href === '/settings' && settingsNeedsAttention
-                              ? settingsAttentionDescId
-                              : undefined
-                          }
                         >
                           <span className="relative flex size-4 shrink-0 items-center justify-center">
                             <item.icon className="size-4 shrink-0" />
-                            {item.href === '/settings' && settingsNeedsAttention && (
-                              <span
-                                data-testid="sidebar-settings-attention"
-                                aria-hidden="true"
-                                className="absolute -end-1 -top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-sidebar"
-                              />
-                            )}
                           </span>
                           <span>{t(item.labelKey)}</span>
                           {item.href === '/channel-orders' &&
@@ -362,11 +324,6 @@ export default function AppSidebar() {
                             )}
                         </Link>
                       </SidebarMenuButton>
-                      {item.href === '/settings' && settingsNeedsAttention && (
-                        <span id={settingsAttentionDescId} className="sr-only">
-                          Action required
-                        </span>
-                      )}
                     </SidebarMenuItem>
                   );
                 })}
