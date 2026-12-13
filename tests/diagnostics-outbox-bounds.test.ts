@@ -1283,27 +1283,16 @@ async function main() {
     1,
     'anonymous startup does not send while cloud deletion is pending',
   );
-  assertOrThrow(
+  assertEqualOrThrow(
     (
       db
         .prepare(
-          "SELECT COUNT(*) AS count FROM diagnostics_delivery_gaps WHERE reason_code = 'local_retention' AND count > 0",
+          "SELECT COUNT(*) AS count FROM store_diagnostics_outbox WHERE event_id = 'legacy-source-probe'",
         )
         .get() as { count: number }
-    ).count > 0,
-    'the unsent legacy row remains visible as a delivery gap',
-  );
-  assertOrThrow(
-    String(
-      (
-        db
-          .prepare(
-            "SELECT payload FROM store_diagnostics_outbox WHERE event_id = 'legacy-source-probe'",
-          )
-          .get() as { payload: string }
-      ).payload,
-    ).includes('Synthetic Upgrade Customer'),
-    'the old report remains available locally for historical evidence',
+    ).count,
+    0,
+    'the legacy Flo report remains discarded after consent changes',
   );
   cloudSync.stop();
   globalThis.fetch = originalFetch;
