@@ -167,30 +167,19 @@ test('Mobile Access shows WaveCafee Cloud without legacy Flo services', async ({
   expect(apiPaths).not.toContain('/api/connect/devices');
   expect(apiPaths).not.toContain('/api/more-apps/revflo');
 });
-test('Mobile Access caches an unavailable cloud status without navigation retries', async ({
+test('Mobile Access does not request retired Flo cloud status during navigation', async ({
   page,
 }) => {
   await startMockedSettingsSession(page);
-  let cloudAttempts = 0;
-  await page.route('**/api/settings/cloud', async (route) => {
-    cloudAttempts += 1;
-    await route.fulfill({
-      status: 503,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: 'unavailable' }),
-    });
-  });
+  const apiPaths = collectApiPaths(page);
 
   await page.goto(`${BASE}/settings?tab=mobile-access`);
   await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
-  await expect.poll(() => cloudAttempts).toBeGreaterThan(0);
-  await page.waitForTimeout(300);
-  const initialCloudAttempts = cloudAttempts;
   await page.getByRole('button', { name: 'Store Details', exact: true }).click();
   await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(300);
 
-  expect(cloudAttempts).toBe(initialCloudAttempts);
+  expect(apiPaths).not.toContain('/api/settings/cloud');
 });
 
 test('Failed KDS and Data hydration retries when revisiting the tab', async ({ page }) => {
@@ -869,7 +858,7 @@ test('Rapid Settings navigation stays below the read rate limit', async ({ page 
   expect(responseStatuses).not.toContain(429);
 });
 
-test('Save All hydrates settings before writing and skips mobile status requests', async ({
+test('Save All hydrates current settings before writing without retired cloud requests', async ({
   page,
 }) => {
   await startMockedSettingsSession(page);
@@ -900,7 +889,6 @@ test('Save All hydrates settings before writing and skips mobile status requests
     '/api/settings/printing',
     '/api/settings/loyalty',
     '/api/settings/discount',
-    '/api/settings/cloud',
   ]) {
     expect(events.slice(0, firstWrite)).toContain(`GET ${path}`);
   }
