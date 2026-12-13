@@ -57,5 +57,4 @@ test('WaveCafee settings do not show legacy Flo cloud attention indicators', asy
   await expect(page.getByTestId('settings-nav-attention-account')).toHaveCount(0);
   await expect(page.getByTestId('settings-nav-attention-privacy')).toHaveCount(0);
   await page.waitForTimeout(300);
-
 });
