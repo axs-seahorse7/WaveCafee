@@ -122,87 +122,6 @@ test('Store Settings does not hydrate inactive tabs', async ({ page }) => {
   expect(inactiveTabRequests).toEqual([]);
   expect(apiPaths.filter((path) => path === '/api/settings/business')).toHaveLength(1);
 
-  await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
-  await expect(page).toHaveURL(/tab=mobile-access/);
-  await page.waitForTimeout(300);
-  await expect.poll(() => apiPaths.includes('/api/connect/status')).toBe(true);
-});
-
-test('Privacy hydrates terminal cloud status before exposing deletion', async ({ page }) => {
-  await startMockedSettingsSession(page, false, {
-    cloud_registration_status: 'deleted',
-    cloud_deletion_status: 'deleted',
-  });
-
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/?$/);
-  await page.getByRole('button', { name: 'Privacy', exact: true }).click();
-  await expect(page).toHaveURL(/tab=privacy/);
-  await expect(page.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Request cloud data deletion', exact: true }),
-  ).toHaveCount(0);
-});
-
-test('Privacy hydrates pending cloud account deletion before enabling deletion', async ({
-  page,
-}) => {
-  await startMockedSettingsSession(page, true);
-  await page.route('**/api/settings/cloud/account', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        cloud_account_available: true,
-        email: 'owner@flo.local',
-        deletion_request: { id: 'deletion-1', status: 'pending' },
-      }),
-    });
-  });
-
-  await page.goto(`${BASE}/settings?tab=privacy`);
-  const deleteButton = page.getByRole('button', {
-    name: 'Request cloud data deletion',
-    exact: true,
-  });
-  await expect(deleteButton).toBeVisible();
-  await expect(deleteButton).toBeDisabled();
-});
-
-test('Privacy retries required cloud hydration after an account failure', async ({ page }) => {
-  await startMockedSettingsSession(page);
-  let shouldFail = true;
-  let accountAttempts = 0;
-  await page.route('**/api/settings/cloud/account', async (route) => {
-    accountAttempts += 1;
-    if (shouldFail) {
-      await route.fulfill({
-        status: 503,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: 'unavailable' }),
-      });
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ cloud_account_available: true, email: 'owner@flo.local' }),
-    });
-  });
-
-  await page.goto(`${BASE}/settings?tab=privacy`);
-  await expect(page.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Request cloud data deletion', exact: true }),
-  ).toHaveCount(0);
-
-  shouldFail = false;
-  await page.getByRole('button', { name: 'Store Details', exact: true }).click();
-  await page.getByRole('button', { name: 'Privacy', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Request cloud data deletion', exact: true }),
-  ).toBeVisible();
-  expect(accountAttempts).toBeGreaterThanOrEqual(2);
 });
 
 test('About hydrates More Apps only when activated', async ({ page }) => {
@@ -231,39 +150,22 @@ test('Appearance hydrates the persisted theme when activated', async ({ page }) 
   await expect(page.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked();
 });
 
-test('Mobile Access loads cloud and pairing data only when activated, once per tenant', async ({
-  page,
-}) => {
-  await startMockedSettingsSession(page, true);
+test('Mobile Access shows WaveCafee Cloud without legacy Flo services', async ({ page }) => {
+  await startMockedSettingsSession(page);
   const apiPaths = collectApiPaths(page);
 
-  await page.goto(`${BASE}/settings?tab=store`);
-  await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
+  await page.goto(`${BASE}/settings?tab=mobile-access`);
+  await expect(page.getByRole('heading', { name: 'WaveCafee Cloud', exact: true })).toBeVisible();
+  await expect(page.getByText(/subscription activation and license verification/i)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open license status', exact: true })).toHaveAttribute('href', '/license');
   await page.waitForTimeout(300);
+
+  expect(apiPaths).not.toContain('/api/settings/cloud');
+  expect(apiPaths).not.toContain('/api/settings/cloud/account');
   expect(apiPaths).not.toContain('/api/connect/status');
   expect(apiPaths).not.toContain('/api/connect/devices');
-  apiPaths.length = 0;
-
-  await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
-  await expect(page).toHaveURL(/tab=mobile-access/);
-  await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
-  await page.waitForTimeout(300);
-
-  expect(apiPaths.filter((path) => path === '/api/settings/cloud')).toHaveLength(1);
-  expect(apiPaths.filter((path) => path === '/api/connect/status')).toHaveLength(1);
-  expect(apiPaths.filter((path) => path === '/api/connect/devices')).toHaveLength(0);
-  expect(apiPaths.filter((path) => path === '/api/more-apps/revflo')).toHaveLength(1);
-
-  await page.getByRole('button', { name: 'Store Details', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/?$/);
-  await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
-  await expect(page).toHaveURL(/tab=mobile-access/);
-  await page.waitForTimeout(300);
-
-  expect(apiPaths.filter((path) => path === '/api/settings/cloud')).toHaveLength(1);
-  expect(apiPaths.filter((path) => path === '/api/connect/devices')).toHaveLength(0);
+  expect(apiPaths).not.toContain('/api/more-apps/revflo');
 });
-
 test('Mobile Access caches an unavailable cloud status without navigation retries', async ({
   page,
 }) => {
@@ -288,40 +190,6 @@ test('Mobile Access caches an unavailable cloud status without navigation retrie
   await page.waitForTimeout(200);
 
   expect(cloudAttempts).toBe(initialCloudAttempts);
-});
-
-test('Save All does not write cloud defaults after unavailable cloud hydration', async ({
-  page,
-}) => {
-  await startMockedSettingsSession(page);
-  let cloudWrites = 0;
-  let releaseCloudHydration!: () => void;
-  const cloudHydrationHeld = new Promise<void>((resolve) => {
-    releaseCloudHydration = resolve;
-  });
-  await page.route('**/api/settings/cloud', async (route) => {
-    if (route.request().method() === 'GET') {
-      await cloudHydrationHeld;
-      await route.fulfill({
-        status: 503,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: 'unavailable' }),
-      });
-      return;
-    }
-    cloudWrites += 1;
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) });
-  });
-
-  await page.goto(`${BASE}/settings?tab=store`);
-  await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
-  await page.locator('input[type="text"]').first().fill('Changed Store');
-  const saveButton = page.getByRole('button', { name: /^(Save Changes|Saving\.\.\.)$/ });
-  await saveButton.click();
-  await expect(saveButton).toBeDisabled();
-  releaseCloudHydration();
-  await expect(saveButton).toBeEnabled();
-  expect(cloudWrites).toBe(0);
 });
 
 test('Failed KDS and Data hydration retries when revisiting the tab', async ({ page }) => {
@@ -590,26 +458,6 @@ test('Google Drive cancelled transfer shows automatic retry state', async ({ pag
       .first(),
   ).toBeVisible();
   await expect(page.getByText('Backup to Google Drive failed', { exact: true })).toHaveCount(0);
-});
-
-test('Save All does not cache partial Mobile Access hydration', async ({ page }) => {
-  await startMockedSettingsSession(page, true);
-  const apiPaths = collectApiPaths(page);
-
-  await page.goto(`${BASE}/settings?tab=store`);
-  await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
-  apiPaths.length = 0;
-  await page.locator('input[type="text"]').first().fill('Changed Store');
-  await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
-  await expect.poll(() => apiPaths.includes('/api/settings/printing')).toBeTruthy();
-
-  expect(apiPaths).not.toContain('/api/connect/status');
-  expect(apiPaths).not.toContain('/api/connect/devices');
-  await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
-  await expect
-    .poll(() => apiPaths.filter((path) => path === '/api/connect/status').length)
-    .toBeGreaterThan(0);
 });
 
 test('Leaving Kitchen Stations cancels station-user hydration', async ({ page }) => {
