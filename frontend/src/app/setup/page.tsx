@@ -115,6 +115,7 @@ export default function SetupPage() {
   // signup, never from a fallback").
   const [country, setCountry] = useState<string>('');
   const [currency, setCurrency] = useState<string>('');
+  const [languageQuery, setLanguageQuery] = useState<string>('');
   const [countryQuery, setCountryQuery] = useState<string>('');
   // The country profile timezone is only a suggested default, set once a
   // country is chosen below; the owner can override it for multi-timezone countries.
@@ -265,6 +266,14 @@ export default function SetupPage() {
   const languageOptions: Language[] = SELECTABLE_LANGUAGES.includes(browserLanguage)
     ? [browserLanguage, ...SELECTABLE_LANGUAGES.filter((l) => l !== browserLanguage)]
     : SELECTABLE_LANGUAGES;
+  const filteredLanguages = languageOptions.filter((option) => {
+    const query = languageQuery.trim().toLocaleLowerCase();
+    if (!query) return true;
+    return (
+      LANGUAGES[option].nativeName.toLocaleLowerCase().includes(query) ||
+      option.toLocaleLowerCase().includes(query)
+    );
+  });
   const filteredCountries = sortCountriesByLocalizedName(COUNTRIES, resolvedCountryLocale).filter(
     (c) => countryMatchesQuery(c, countryQuery, resolvedCountryLocale),
   );
@@ -449,15 +458,15 @@ export default function SetupPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted px-4 py-12">
-      <div className="w-full max-w-2xl">
-        <div className="text-center mb-8">
-          <div className="mx-auto mb-4 w-36 overflow-hidden rounded-2xl bg-white p-2 shadow-sm ring-1 ring-black/5"><img src="/images/wavecafee-full.png" alt="WaveCafee" width={2000} height={2000} className="block h-auto w-full" /></div>
-          <h1 className="text-3xl font-bold">{t('welcome')}</h1>
-          <p className="text-muted-foreground mt-2">{t('tagline')}</p>
+    <div className="h-[100dvh] w-full overflow-hidden flex items-center justify-center bg-gradient-to-br from-background to-muted p-3 sm:p-4">
+      <div className="w-full max-w-2xl h-full min-h-0 flex flex-col">
+        <div className="text-center mb-3 shrink-0">
+          <div className="mx-auto mb-2 w-20 overflow-hidden rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-black/5"><img src="/images/wavecafee-full.png" alt="WaveCafee" width={2000} height={2000} className="block h-auto w-full" /></div>
+          <h1 className="text-2xl font-bold">{t('welcome')}</h1>
+          <p className="text-muted-foreground mt-1 text-sm">{t('tagline')}</p>
         </div>
 
-        <div className="flex justify-center gap-2 mb-6">
+        <div className="flex justify-center gap-2 mb-3 shrink-0">
           {[1, 2, 3, 4, 5].map((s) => (
             <div
               key={s}
@@ -470,7 +479,7 @@ export default function SetupPage() {
 
         <div
           data-testid="setup-restore-backup-callout"
-          className="mb-6 flex flex-col gap-3 rounded-xl border border-primary/20 bg-card p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
+          className="mb-3 flex shrink-0 flex-col gap-2 rounded-xl border border-primary/20 bg-card p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
@@ -504,8 +513,8 @@ export default function SetupPage() {
           </Button>
         </div>
 
-        <Card>
-          <CardContent className="pt-6">
+        <Card className="flex-1 min-h-0 overflow-hidden">
+          <CardContent className="h-full min-h-0 overflow-y-auto pt-4">
             {step === 1 && (
               <div className="space-y-6">
                 <div className="text-center">
@@ -513,8 +522,19 @@ export default function SetupPage() {
                   <p className="text-muted-foreground text-sm">{t('chooseLanguageHint')}</p>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {languageOptions.map((option) => {
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                    <Input
+                      value={languageQuery}
+                      onChange={(e) => setLanguageQuery(e.target.value)}
+                      placeholder="Search language..."
+                      aria-label="Search languages"
+                      className="ps-9"
+                    />
+                  </div>
+                  <div className="grid max-h-40 gap-2 overflow-y-auto overscroll-contain pe-1 sm:grid-cols-2">
+                  {filteredLanguages.map((option) => {
                     const selected = language === option;
                     const label = LANGUAGES[option].nativeName;
                     return (
@@ -539,6 +559,10 @@ export default function SetupPage() {
                       </button>
                     );
                   })}
+                  {languageQuery.trim() && filteredLanguages.length === 0 && (
+                    <p className="py-3 text-center text-sm text-muted-foreground">No languages found.</p>
+                  )}
+                  </div>
                 </div>
 
                 <div className="space-y-3">
@@ -561,7 +585,7 @@ export default function SetupPage() {
                   </div>
                 </div>
 
-                <div className="grid gap-2 max-h-72 overflow-y-auto">
+                <div className="grid max-h-44 gap-2 overflow-y-auto overscroll-contain pe-1">
                   {filteredCountries.map((c) => {
                     const selected = country === c.code;
                     return (
@@ -961,36 +985,7 @@ export default function SetupPage() {
                       className="mt-0.5 h-4 w-4 rounded border-gray-300"
                       required
                     />
-                    <span>
-                      {t('termsIntro')}{' '}
-                      <a
-                        href="https://flopos.com/terms"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary underline"
-                      >
-                        {t('terms')}
-                      </a>
-                      ,{' '}
-                      <a
-                        href="https://flopos.com/privacy"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary underline"
-                      >
-                        {t('privacy')}
-                      </a>
-                      , {t('termsAnd')}{' '}
-                      <a
-                        href="https://flopos.com/disclaimer"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary underline"
-                      >
-                        {t('disclaimer')}
-                      </a>
-                      .
-                    </span>
+                    <span>I agree to the WaveCafee registration terms and acknowledge the privacy notice.</span>
                   </label>
 
                   <Button
