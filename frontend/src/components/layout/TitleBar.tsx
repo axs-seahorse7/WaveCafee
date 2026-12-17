@@ -10,7 +10,6 @@ import { normalizePathname } from '@/lib/utils';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import ApplicationMenuRow from './ApplicationMenuRow';
 import UpdateBadge from './UpdateBadge';
-import { SupportFloCafeButton } from '@/components/support/SupportFloCafe';
 import { useDesktopTitleBarSync } from './titlebar-sync';
 
 const subscribeToElectronCapability = () => () => {};
@@ -84,7 +83,6 @@ export default function TitleBar() {
               <Bot size={16} />
             </button>
           )}
-          <SupportFloCafeButton compact />
           <UpdateBadge />
         </div>
       </div>
