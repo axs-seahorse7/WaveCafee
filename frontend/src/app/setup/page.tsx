@@ -458,15 +458,15 @@ export default function SetupPage() {
   }
 
   return (
-    <div className="h-[100dvh] w-full overflow-hidden flex items-center justify-center bg-gradient-to-br from-background to-muted p-3 sm:p-4">
-      <div className="w-full max-w-2xl h-full min-h-0 flex flex-col">
-        <div className="text-center mb-3 shrink-0">
-          <div className="mx-auto mb-2 w-20 overflow-hidden rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-black/5"><img src="/images/wavecafee-full.png" alt="WaveCafee" width={2000} height={2000} className="block h-auto w-full" /></div>
-          <h1 className="text-2xl font-bold">{t('welcome')}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">{t('tagline')}</p>
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted px-4 py-12">
+      <div className="w-full max-w-2xl">
+        <div className="text-center mb-8">
+          <div className="mx-auto mb-4 w-36 overflow-hidden rounded-2xl bg-white p-2 shadow-sm ring-1 ring-black/5"><img src="/images/wavecafee-full.png" alt="WaveCafee" width={2000} height={2000} className="block h-auto w-full" /></div>
+          <h1 className="text-3xl font-bold">Welcome to WaveCafee</h1>
+          <p className="text-muted-foreground mt-2">{t('tagline')}</p>
         </div>
 
-        <div className="flex justify-center gap-2 mb-3 shrink-0">
+        <div className="flex justify-center gap-2 mb-6">
           {[1, 2, 3, 4, 5].map((s) => (
             <div
               key={s}
@@ -479,7 +479,7 @@ export default function SetupPage() {
 
         <div
           data-testid="setup-restore-backup-callout"
-          className="mb-3 flex shrink-0 flex-col gap-2 rounded-xl border border-primary/20 bg-card p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between"
+          className="mb-6 flex flex-col gap-3 rounded-xl border border-primary/20 bg-card p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
@@ -513,8 +513,8 @@ export default function SetupPage() {
           </Button>
         </div>
 
-        <Card className="flex-1 min-h-0 overflow-hidden">
-          <CardContent className="h-full min-h-0 overflow-y-auto pt-4">
+        <Card>
+          <CardContent className="pt-6">
             {step === 1 && (
               <div className="space-y-6">
                 <div className="text-center">
@@ -533,7 +533,7 @@ export default function SetupPage() {
                       className="ps-9"
                     />
                   </div>
-                  <div className="grid max-h-40 gap-2 overflow-y-auto overscroll-contain pe-1 sm:grid-cols-2">
+                  <div className="grid max-h-72 gap-3 overflow-y-auto overscroll-contain pe-1 sm:grid-cols-2">
                   {filteredLanguages.map((option) => {
                     const selected = language === option;
                     const label = LANGUAGES[option].nativeName;
@@ -568,7 +568,7 @@ export default function SetupPage() {
                 <div className="space-y-3">
                   <div>
                     <h3 className="text-sm font-medium">{t('chooseCountry')}</h3>
-                    <p className="text-muted-foreground text-sm mt-1">{t('chooseCountryHint')}</p>
+                    <p className="text-muted-foreground text-sm mt-1">Choose your country for currency, tax format, and regional settings.</p>
                   </div>
 
                   <div className="relative">
@@ -585,7 +585,7 @@ export default function SetupPage() {
                   </div>
                 </div>
 
-                <div className="grid max-h-44 gap-2 overflow-y-auto overscroll-contain pe-1">
+                <div className="grid max-h-72 gap-2 overflow-y-auto overscroll-contain pe-1">
                   {filteredCountries.map((c) => {
                     const selected = country === c.code;
                     return (
