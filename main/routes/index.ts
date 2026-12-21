@@ -65,6 +65,7 @@ import { channelOrderRoutes } from './channel-orders';
 import { integrationRoutes } from './integrations';
 import { aiRoutes } from './ai';
 import { onlinePaymentRoutes } from './online-payments';
+import { localOrderingRoutes } from './local-ordering';
 
 const inlineCustomerLookupRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
@@ -165,6 +166,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/channel-orders', channelOrderRoutes);
   app.use('/api/ai', aiRoutes);
   app.use('/api/online-payments', onlinePaymentRoutes);
+  app.use('/api/local-ordering', localOrderingRoutes);
 
   // Tax preview. Priced on every cart change in the prepaid checkout modal, so it
   // has to admit every role that can run a sale; `tax-packs.view-test` (owner and
