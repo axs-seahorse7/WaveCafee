@@ -55,7 +55,7 @@ export function getIPv4Subnet(address: string, netmask: string): string | null {
 export function parseDefaultGateway(output: string, platform: NodeJS.Platform): string | null {
   let match: RegExpMatchArray | null = null;
   if (platform === 'win32') {
-    match = output.match(/^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+(\d{1,3}(?:\.\d{1,3}){3})\s+/m);
+    match = output.match(/^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+(\d{1,3}(?:\.\d{1,3}){3})(?:\s|$)/m);
   } else if (platform === 'darwin') {
     match = output.match(/^\s*gateway:\s*(\d{1,3}(?:\.\d{1,3}){3})\s*$/m);
   } else {
